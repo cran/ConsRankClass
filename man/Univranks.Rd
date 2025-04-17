@@ -5,7 +5,15 @@
 University rankings dataset.
 }
 \description{
-University rankings dataset was analysed by Dittrich, Hatzinger and Katzenbeisser (1998) to investigate paired comparison data concerning European universities and student's characteristics with the goal to show that university rankings are different for different groups of students. Here both raw data (with paired comparisons) and the version with rankings are preesented (see details). A survey of 303 students studying at the Vienna University of Economics was carried out to examine the student's preference of six universities, namely London, Paris, Milan, St. Gallen, Barcelona and Stockholm. The data set contains 23 variables. The first 15 digits in each row indicate the preferences of a student. For a given comparison, responses were coded by 1 if the first preference was preferred, by 2 if the second university was preferred, and by 3 if universities are tied. All rows containing missing ranked Universities were skipped.
+University rankings dataset was analysed by Dittrich, Hatzinger and Katzenbeisser (1998) to investigate paired 
+comparison data concerning European universities and student's characteristics with the goal to show that university 
+rankings are different for different groups of students. Here both raw data (with paired comparisons) 
+and the version with rankings are preesented (see details). A survey of 303 students studying at the Vienna 
+University of Economics was carried out to examine the student's preference of six universities, namely 
+London, Paris, Milan, St. Gallen, Barcelona and Stockholm. The data set contains 23 variables. 
+The first 15 digits in each row indicate the preferences of a student. For a given comparison, 
+responses were coded by 1 if the first preference was preferred, by 2 if the second university was preferred, 
+and by 3 if universities are tied. All rows containing missing ranked Universities were skipped.
 }
 \usage{data("Univranks")}
 \format{
@@ -66,7 +74,13 @@ List of 3
  
 }
 \details{
-To obtain the preference rankings from the paired comparisons the procedure has been the following: the first row of the raw data is [1  3  2   1   2   1  1  2  1   1   1   2   1    1   2]. London is preferred to Paris, St. Gallen, Barcelona Stockholm (LP, LM, LSg, LB and LSt are always equal to 1), and there is no preference between London and Milan (they are tied); Milan is preferred to Paris (PM = 2), St. Gallen, Barcelona and Stockholm; and so on. The first ordering is then <{L M} Sg St B P> corresponding to a ranking [1,5,1,2,4,3], where the columns indicate L  P  M Sg  B St.  
+To obtain the preference rankings from the paired comparisons the procedure has been the following: 
+the first row of the raw data is \code{[1  3  2   1   2   1  1  2  1   1   1   2   1    1   2]}. 
+London is preferred to Paris, St. Gallen, Barcelona, Stockholm (LP, LM, LSg, LB and LSt are always equal to 1), 
+and there is no preference between London and Milan (they are tied); 
+Milan is preferred to Paris (PM = 2), St. Gallen, Barcelona and Stockholm; and so on. 
+The first ordering is then \code{<{L M} Sg St B P>} corresponding to a ranking \code{[1,5,1,2,4,3]}, 
+where the columns indicate \code{L  P  M Sg  B St}.
 }
 \source{
 http://www.blackwellpublishers.co.uk/rss

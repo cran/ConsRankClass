@@ -14,17 +14,17 @@ validatetree(
 )
 }
 \arguments{
-\item{Tree}{An object of the class "ranktree" coming form te function \code{ranktree}}
+\item{Tree}{An object of the class "ranktree" coming form the function \code{ranktree}}
 
 \item{testX}{The data frame containing the test set (predictors)}
 
-\item{testY}{The matrix ontaining the test set (response)}
+\item{testY}{The matrix obtaining the test set (response)}
 
 \item{method}{One between "test" (default) or "cv"}
 
 \item{V}{The cross-validation parameter. Default V=5}
 
-\item{plotting}{With the defaul option plotting=TRUE, the pruning sequence plot is visualized}
+\item{plotting}{With the default option plotting=TRUE, the pruning sequence plot is visualized}
 }
 \value{
 A list containing:
@@ -34,7 +34,7 @@ error \tab  \tab the error of the sequence of the trees\cr
 termnodes\tab \tab the number of terminal nodes of the sequence of the trees\cr
 best_tau \tab \tab the best tree in terms of Tau_x rank correlation coefficient\cr
 best_error \tab \tab the best tree in terms of error (it is the same)\cr
-validation \tab \tab information about the validation procedure}#'
+validation \tab \tab information about the validation procedure}
 }
 \description{
 Validation of the tree either with a test set procedure or with v-fold cross validation

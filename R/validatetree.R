@@ -2,12 +2,12 @@
 #'
 #'Validation of the tree either with a test set procedure or with v-fold cross validation
 #'
-#' @param Tree An object of the class "ranktree" coming form te function \code{ranktree}
+#' @param Tree An object of the class "ranktree" coming form the function \code{ranktree}
 #' @param testX The data frame containing the test set (predictors)
-#' @param testY The matrix ontaining the test set (response)
+#' @param testY The matrix obtaining the test set (response)
 #' @param method One between "test" (default) or "cv"
 #' @param V The cross-validation parameter. Default V=5
-#' @param plotting With the defaul option plotting=TRUE, the pruning sequence plot is visualized
+#' @param plotting With the default option plotting=TRUE, the pruning sequence plot is visualized
 #' 
 #' 
 #' @return A list containing:
@@ -17,7 +17,7 @@
 #' termnodes\tab \tab the number of terminal nodes of the sequence of the trees\cr
 #' best_tau \tab \tab the best tree in terms of Tau_x rank correlation coefficient\cr
 #' best_error \tab \tab the best tree in terms of error (it is the same)\cr
-#' validation \tab \tab information about the validation procedure}#' 
+#' validation \tab \tab information about the validation procedure}
 #' 
 #' 
 #' @examples
@@ -62,15 +62,15 @@ validatetree <- function(Tree,testX=NULL,testY=NULL,method="test",V=5,plotting=T
     for (j in 1:length(taos)){
       yfit <- predict.ranktree(Tree$subtrees[[j]],testX)$rankings
       taos[j] <- mean(diag(tau_x(testY,yfit)))
-
+      
       
       
       errors[j] <- mean(diag(kemenyd(testY,yfit)))
-
+      
       
     }
     
-
+    
     
     best <- which.max(taos)
     beste <- which.min(errors)
@@ -83,7 +83,7 @@ validatetree <- function(Tree,testX=NULL,testY=NULL,method="test",V=5,plotting=T
     validate$best_tau <- Tree$pruneinfo$termnodes[best]
     validate$best_error <- Tree$pruneinfo$termnodes[beste]
     validate$validation <- validation
-
+    
     
     
   }else if (method=="cv"){ #end test set, begin CV
@@ -138,7 +138,7 @@ validatetree <- function(Tree,testX=NULL,testY=NULL,method="test",V=5,plotting=T
     
     best <- which.max(taos)
     beste <- which.min(errors)
-
+    
     
     validation="cross validation"
     
@@ -148,9 +148,9 @@ validatetree <- function(Tree,testX=NULL,testY=NULL,method="test",V=5,plotting=T
     validate$termnodes <- Tree$pruneinfo$termnodes
     validate$best_tau <- Tree$pruneinfo$termnodes[best]
     validate$best_error <- Tree$pruneinfo$termnodes[beste]
-
+    
     validate$validation <- validation
-
+    
     
     
     
