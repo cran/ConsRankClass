@@ -15,37 +15,131 @@ ranktreecontrol(
   ff = 0.4,
   cr = 0.9,
   proc = FALSE,
-  ps = FALSE
+  ps = FALSE,
+  prunecost = c("impurity", "error"),
+  model = c("kemeny", "mallows"),
+  impurity = "pairwise",
+  dist = "kendall",
+  minprop = NULL,
+  lambdamax = 50,
+  otp = TRUE,
+  maxjudges = Inf,
+  maxcuts = NULL,
+  nbuckets = NULL,
+  bucketsizes = NULL,
+  topk = NULL,
+  unranked = c("last", "unknown")
 )
 }
 \arguments{
 \item{num}{The maximum number of observations in a node to be split: default, 10\% of the sample size}
 
-\item{decrmin}{Minimum decrease in impurity}
+\item{decrmin}{Minimum decrease in impurity (\code{model = "kemeny"}) or in deviance divided by the
+sample size (\code{model = "mallows"}) to split a node}
 
-\item{algorithm}{The algorithm used to compute the median ranking. One among"BB", "quick" (default), "fast" and "decor"}
+\item{algorithm}{(\code{model = "kemeny"} only) The algorithm used to compute the median ranking. One among "BB", "quick" (default),
+"fast", "decor" and "BOLT" (the name is matched ignoring the case). "BOLT" is the deterministic heuristic of \code{\link[ConsRank]{bolt}},
+fast also with many objects}
 
-\item{full}{Specifies if the median ranking must be searched in the universe of rankings including all the possible ties. Default: FALSE}
+\item{full}{(\code{model = "kemeny"} only) Specifies if the median ranking must be searched in the universe of rankings including all the possible ties. Default: FALSE}
 
-\item{itermax}{Number of iterations for "fast" and "decor" algorithms. itermax=10 is the default option.}
+\item{itermax}{(\code{model = "kemeny"} only) Number of iterations for "fast" and "decor" algorithms. itermax=10 is the default option.}
 
-\item{np}{(for "decor" only) the number of population individuals. np=15 is the default option.}
+\item{np}{(\code{model = "kemeny"}, for "decor" only) the number of population individuals. np=15 is the default option.}
 
-\item{gl}{(for"decor" only) generations limit, maximum number of consecutive generations without improvement. gl=100 is the default option.}
+\item{gl}{(\code{model = "kemeny"}, for"decor" only) generations limit, maximum number of consecutive generations without improvement. gl=100 is the default option.}
 
-\item{ff}{(for"decor" only) the scaling rate for mutation. Must be in [0,1]. ff=0.4 is the default option.}
+\item{ff}{(\code{model = "kemeny"}, for"decor" only) the scaling rate for mutation. Must be in [0,1]. ff=0.4 is the default option.}
 
-\item{cr}{(for"decor" only) the crossover range. Must be in [0,1]. cr=0.9 is the default option.}
+\item{cr}{(\code{model = "kemeny"}, for"decor" only) the crossover range. Must be in [0,1]. cr=0.9 is the default option.}
 
-\item{proc}{(for "BB" only) proc=TRUE allows the branch and bound algorithm to work in difficult cases, i.e. when the number of objects is larger than 15 or 25. proc=FALSE is the default option}
+\item{proc}{(\code{model = "kemeny"}, for "BB" only) proc=TRUE allows the branch and bound algorithm to work in difficult cases, i.e. when the number of objects is larger than 15 or 25. proc=FALSE is the default option}
 
-\item{ps}{If PS=TRUE, on the screen some information about how many branches are processed are displayed. Default value: FALSE}
+\item{ps}{(\code{model = "kemeny"} only) If PS=TRUE, on the screen some information about how many branches are processed are displayed. Default value: FALSE}
+
+\item{prunecost}{(\code{model = "kemeny"} only) The cost used by the cost-complexity pruning: "impurity" (default, the within-node
+impurity used to grow the tree, as in D'Ambrosio and Heiser, 2016) or "error" (the Kemeny distance
+between the rankings and the median ranking of each node, i.e. the same measure used by
+\code{validatetree} to evaluate the subtrees). With \code{model = "mallows"} the pruning always uses the
+deviance of the leaves}
+
+\item{model}{The approach used to build the tree: \code{"kemeny"} (default; the impurity of a node is
+based on Kemeny distances, D'Ambrosio and Heiser, 2016) or \code{"mallows"} (a Mallows model is
+fitted within each node and the impurity is its deviance, Lee and Yu, 2010). See Details of
+\code{\link{ranktree}}}
+
+\item{impurity}{(\code{model = "kemeny"} only) The impurity of a node: \code{"pairwise"} (default, the
+sum of the Kemeny distances between all the pairs of rankings within the node, divided by its size, as in
+D'Ambrosio and Heiser, 2016) or \code{"median"} (the sum of the Kemeny distances of the rankings of the
+node from its median ranking, computed with \code{algorithm}). With \code{"pairwise"} the splits do not
+depend on the median rankings; with \code{"median"} every candidate split requires the median rankings of
+the two child nodes. See Details of \code{\link{ranktree}}}
+
+\item{dist}{(\code{model = "mallows"} only) The distance of the Mallows model. Only \code{"kendall"}
+is available at present}
+
+\item{minprop}{(\code{model = "mallows"} only) Minimum size of each child node, as a proportion of
+the size of the node to be split. Default (\code{NULL}): 0.1, as in Lee and Yu (2010)}
+
+\item{lambdamax}{(\code{model = "mallows"} only) Upper bound for the precision parameter
+\eqn{\lambda}{lambda} of the Mallows model (reached when all the rankings in a node are equal to its
+modal ranking). Default: 50}
+
+\item{otp}{(\code{model = "kemeny"}, for "BOLT" only) If TRUE (default), the optimal tie partitioning step of BOLT is used
+(see \code{\link[ConsRank]{bolt}})}
+
+\item{maxjudges}{(\code{model = "kemeny"}, for "BOLT" only) Maximum number of distinct rankings of the judges of a node used
+by BOLT as starting solutions. Default Inf (all of them). Not used with \code{impurity = "median"}, where the median
+rankings are computed from the combined input matrices of the nodes}
+
+\item{maxcuts}{(\code{model = "kemeny"} with \code{impurity = "median"} only) The maximum number of cutting points
+considered for an ordered predictor (numeric or ordered factor) in a node. Default \code{NULL}: all the cutting points
+(the exact search). With an integer K, when a predictor has more than K cutting points in a node only K of them are
+considered, those that leave in the left child the proportions 1/(K+1), 2/(K+1), ..., K/(K+1) of the judges of the node
+(or the nearest ones): the search is much faster with continuous predictors, at the price of possibly missing the
+best split. Nominal predictors are not affected}
+
+\item{nbuckets}{(\code{model = "kemeny"} only) If given, the consensus of each node is the median bucket order with
+exactly \code{nbuckets} buckets (computed by \code{\link[ConsRank]{mcbo}} with \code{algorithm}, which must be "BB",
+"quick", "decor" or "BOLT"). Default \code{NULL}: no constraint}
+
+\item{bucketsizes}{(\code{model = "kemeny"} only) If given, the consensus of each node is the median bucket order with
+this pattern of bucket sizes, from the first (top) bucket to the last: each element is a prescribed size or \code{NA}
+(free size), as in \code{\link[ConsRank]{mcbo}}. Requires \code{algorithm = "BOLT"}. Default \code{NULL}: no constraint}
+
+\item{topk}{(\code{model = "kemeny"} only) If given, the consensus of each node is the median top-k list of length
+\code{topk} (the top-k \emph{consensus}, computed by \code{\link[ConsRank]{consranktopk}}: the \code{topk} objects in
+positions 1, ..., k and the others tied in position k + 1), with the exact algorithm of \code{consranktopk}, or with
+its BOLT heuristic when \code{algorithm = "BOLT"}. Not to be confused with top-k \emph{data} (see \code{model =
+"mallows"}). Default \code{NULL}: no constraint. At most one of \code{nbuckets}, \code{bucketsizes} and \code{topk}
+can be given, and not with \code{full = TRUE}}
+
+\item{unranked}{(\code{model = "kemeny"} only) How the objects not ranked by a judge (coded as \code{NA}) are
+treated: \code{"last"} (default) or \code{"unknown"}. With \code{"last"} the objects not ranked by a judge are tied
+in the position after his or her last ranked object, as in D'Ambrosio and Heiser (2016): two such objects count as a
+tie, and each of them comes after every ranked object. With \code{"unknown"} the objects not ranked by a judge come
+after his or her ranked objects, but their order is unknown: a pair of two such objects is not observed and does not
+count, neither as a preference nor as a tie. This is the natural convention for top-k lists ("choose and rank k objects
+out of n"), and it requires \code{impurity = "median"}: the impurity, \code{tau} and \code{error} of the nodes,
+\code{prunecost = "error"} and \code{validatetree} are then computed on the observed pairs only. Without missing
+values the two options give the same tree}
 }
 \value{
 A list containing all the control parameters
 }
 \description{
 Utility function to use to set the control arguments of \code{ranktree}
+}
+\details{
+The options that do not concern the chosen \code{model} are ignored, with a warning if they
+are set explicitly.
+}
+\references{
+D'Ambrosio, A., and Heiser W.J. (2016). A recursive partitioning method for the prediction
+of preference rankings based upon Kemeny distances. Psychometrika, vol. 81 (3), pp.774-94.
+
+Lee, P.H., and Yu, P.L.H. (2010). Distance-based tree models for ranking data.
+Computational Statistics and Data Analysis, 54, 1672-1682.
 }
 \seealso{
 \code{\link{ranktree}}

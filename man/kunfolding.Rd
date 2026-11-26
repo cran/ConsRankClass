@@ -25,7 +25,10 @@ An object of the class kunfolding. See details for detailed information.
 Kemeny-equivalent augmented unfolding.
 }
 \details{
-The MDS engine is smacofsym from \code{smacof}.In a future release other mds algorithms will be implemented. 
+The MDS engine is \code{smacofSym} from \code{smacof} (default) or
+\code{\link{mdscale}} from this package, which minimises the criteria of the
+MATLAB function \code{mdscale} (choose it with \code{engine = "mdscale"} in
+\code{\link{mdscontrol}}).
 The output consists in a object of the class "kunfolding". It contains:
 \tabular{llll}{
 rawstress \tab \tab \tab raw stress\cr
@@ -56,7 +59,9 @@ n_i \tab \tab \tab number of individuals\cr
 n_c \tab \tab \tab number of items \cr
 tots \tab \tab \tab total \cr
 model \tab \tab \tab mds model \cr
-transf \tab \tab \tab transformation used
+transf \tab \tab \tab transformation used\cr
+engine \tab \tab \tab MDS engine ("smacof" or "mdscale")\cr
+criterion \tab \tab \tab criterion minimised by \code{mdscale} (NULL with smacof)
 }
 }
 \examples{

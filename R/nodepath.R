@@ -47,6 +47,14 @@ nodepath <- function(termnode,Tree){
   
   
   
+  Pa1 <- NULL
+  
+  if (idtn==1){ #tree with only the root node
+    
+    Pa1 <- " root node (no splits)"
+    
+  } else {
+  
   node <- nodes <- idtn
   repeat{
     fnode=Tree$node$idfather[[node]]
@@ -58,8 +66,6 @@ nodepath <- function(termnode,Tree){
   
   path <- unlist(Tree$node$number[nodes]) #path leading to node termnode
   pathvar <- unlist(Tree$node$varsplit[nodes])
-  
-  Pa1 <- NULL
   
   for (j in 1:(length(path)-1)){
     
@@ -112,7 +118,26 @@ nodepath <- function(termnode,Tree){
     
   }#end for
   
+  } #end if root node
+  
   Pa1 <- paste("Terminal node number ", Tree$node$number[[idtn]], ":", sep="", Pa1)
+  
+  if (identical(Tree$control$model,"mallows")){ #Mallows model of the node
+    
+    lambda <- Tree$node$lambda[[idtn]]
+    M <- ncol(Tree$Y)
+    Pa1 <- paste(Pa1,paste(". MODAL RANKING: <",paste(nodeclass, collapse=" "),paste(">")))
+    Pa1 <- paste(Pa1,paste(". lambda:",format(lambda, digits = 3),
+                           paste("(phi = ",format(exp(-lambda), digits = 3),") .",sep="")))
+    Pa1 <- paste(Pa1,paste("Expected Kendall distance from the modal ranking:",
+                           format(.expectd(lambda, M, "kendall"), digits = 3),
+                           paste("(maximum ",M*(M-1)/2,") .",sep="")))
+    Pa1 <- paste(Pa1,paste("Log-likelihood within node:",paste(formatC(-Tree$node$deviance[[idtn]]/2, format = "f", digits = 2) ,".")))
+    Pa1 <- paste(Pa1,paste("Sample size within node:",paste(format(nodesize, digits = 3) ,".")))
+    
+    return(Path=Pa1)
+    
+  }
   
   Pa1 <- paste(Pa1,paste(". CLASS: <",paste(nodeclass, collapse=" "),paste(">")))
   

@@ -7,14 +7,23 @@
 #' Each column is expression of the degree of membership of the i-th row over the k partitions (see details).
 #' @param Q A fuzzy partition. It has to be a matrix with n rows and h columns. 
 #' Each column is expression of the degree of membership of the i-th row over the h partitions (see details).  
-#' @param nperms number of permutations necessary to compute ACI. Default: 1000
-#' 
+#' @param nperms \code{NULL} (default): the expected NDC under random permutations, needed by ACI,
+#' is computed exactly. A number: it is estimated with \code{nperms} random permutations,
+#' as in versions <= 1.1.0 (slower, kept for reproducibility).
+#'
 #' @details Both P and Q, or only one of those, can be crisp (or hard) partitions. In this case, each row must contain
 #' either 0 or 1, and the sum of the i-th row must be 1. In other words, either P or Q (or both) are
 #' expressed in terms of dummy coding. If both partitions are crisp, then NDC is equal to Rand Index 
 #' and ACI is equal to Adjusted Rand Index.
 #' This function can be used to externally validate the output of any fuzzy clustering method
-#' 
+#'
+#' ACI = (NDC - E[NDC]) / (1 - E[NDC]), where E[NDC] is the expected NDC when the rows of Q
+#' are randomly permuted. Under a random permutation each pair of units of P is matched with
+#' a pair of units of Q drawn uniformly, so E[NDC] = 1 - mean |e_P(p) - e_Q(q)| over all
+#' couples of pairs (p, q). This mean is computed exactly in O(N log N), N = n(n-1)/2, by
+#' sorting the two sets of pairwise concordances: it is the limit of the permutation
+#' estimate when \code{nperms} goes to infinity.
+#'
 #' @return A list containing:
 #' \tabular{lll}{
 #' ACI \tab \tab the Adjusted Concordance Index\cr
@@ -111,58 +120,50 @@
 #' 
 #' @seealso \code{\link{cca}}
 #' 
-#' @importFrom stats rmultinom
-#' @importFrom methods as
+#' @importFrom stats rmultinom runif
+#' @importFrom methods as is
 #' 
 #' @export
 #' 
 
 
-fuzzyconcordance <- function(P,Q,nperms=1000){ 
-  
-  if(is(P,"data.frame")){P <- as-matrix(P)}
+fuzzyconcordance <- function(P, Q, nperms = NULL){
+
+  if(is(P,"data.frame")){P <- as.matrix(P)}
   if(is(Q,"data.frame")){Q <- as.matrix(Q)}
-  a=proc.time()[3]
   m <- nrow(P)
-  n <- nrow(Q)
 
-  
-  if (m != n){
+  if (m != nrow(Q)){
     stop("The partitions must have the same number of rows. The partitions are referred to the same statistical units")
-    }
-  
-  E_P <- e_matrix(P)
-  E_Q <- e_matrix(Q)
-  
-  NDC <- 1 - ( sum(abs(E_P - E_Q) )/(m*((m-1)/2)) ) #Hullermeier NDC
-
-  
-    #generate permutations
-  pm <- matrix( runif(m*nperms), nrow=m )
-
-  allp <- apply(pm,2,order)
-  
-  fun4aci <- function(aa,bb,cc,dd){
-    1 - ( sum(abs(aa-bb[dd,dd]     ) )/(cc*((cc-1))) )
-
   }
 
-  
-  ep <- as.matrix(E_P)
-  eq <- as.matrix(E_Q)
- 
-  
+  ## concordances of all the N = m(m-1)/2 pairs of units, in 'dist' order
+  ep <- e_matrix(P)
+  eq <- e_matrix(Q)
+  N <- m * (m - 1) / 2
 
-  NDCs <- sapply(1:nperms, function(col) fun4aci(aa=ep,bb=eq,cc=m,dd=allp[,col]))
-  
-  mNDC <- mean(NDCs)
-  ACI <- (NDC-mNDC) / (1-mNDC)
+  NDC <- 1 - sum(abs(ep - eq)) / N  #Hullermeier NDC
 
+  if (is.null(nperms)) {
+    ## exact expected NDC under random permutations of the units of Q:
+    ## sum over all couples of pairs (p, q) of |ep[p] - eq[q]|, via sorting
+    mNDC <- 1 - sumabsdiff(ep, eq) / N^2
+  } else {
+    ## permutation estimate, as in versions <= 1.1.0 (full m x m matrices)
+    pm <- matrix(runif(m * nperms), nrow = m)
+    allp <- apply(pm, 2, order)
+    EP <- as.matrix(1 - 0.5 * dist(P, method = "manhattan"))
+    EQ <- as.matrix(1 - 0.5 * dist(Q, method = "manhattan"))
+    NDCs <- vapply(seq_len(nperms), function(col) {
+      d <- allp[, col]
+      1 - sum(abs(EP - EQ[d, d])) / (m * (m - 1))
+    }, numeric(1))
+    mNDC <- mean(NDCs)
+  }
+  ACI <- (NDC - mNDC) / (1 - mNDC)
 
+  return(list(ACI = ACI, NDC = NDC))
 
-  
-  return(list(ACI=ACI,NDC=NDC))
-  
 }
 
 #----------------------
@@ -170,12 +171,26 @@ fuzzyconcordance <- function(P,Q,nperms=1000){
 #' @importFrom proxy dist
 
 e_matrix <- function(x){
-  
-  # em <- as.matrix(1-(0.5*dist(x,method="manhattan")))
-  # em <- em[lower.tri(em)]
 
-  em <- 1-(0.5*dist(x,method="manhattan"))
-  
-  
+  # concordance of each pair of units: 1 - half the L1 distance of the memberships
+  as.vector(1 - (0.5 * dist(x, method = "manhattan")))
+
 }
 
+#----------------------
+
+## sum of |a[p] - b[q]| over all the length(a) * length(b) couples, O(N log N):
+## with b sorted and its cumulative sums, for each a[p] the k values b <= a[p]
+## give k * a[p] - sum(b[1:k]), the others sum(b[-(1:k)]) - (nb - k) * a[p].
+## a is sorted too, so that findInterval() scans b in order (much faster).
+
+sumabsdiff <- function(a, b){
+
+  a <- sort(a, method = "radix")
+  b <- sort(b, method = "radix")
+  nb <- length(b)
+  cb <- c(0, cumsum(b))
+  k <- findInterval(a, b)
+  sum(a * k - cb[k + 1]) + sum((cb[nb + 1] - cb[k + 1]) - a * (nb - k))
+
+}

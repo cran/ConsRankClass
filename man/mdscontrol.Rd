@@ -16,7 +16,10 @@ mdscontrol(
   spline.degree = 2,
   spline.intKnots = 2,
   relax = FALSE,
-  modulus = 1
+  modulus = 1,
+  engine = "smacof",
+  criterion = NULL,
+  nrep = 1
 )
 }
 \arguments{
@@ -34,7 +37,7 @@ mdscontrol(
 
 \item{itermax}{Maximum number if iterations. Default 500}
 
-\item{printscr}{Display the summary of the model. Default TRUE}
+\item{printscr}{Display the messages and the summary of the model. Default TRUE}
 
 \item{spline.degree}{Degree of spline transformation. Default 2}
 
@@ -43,6 +46,29 @@ mdscontrol(
 \item{relax}{Relax the solution. Default FALSE}
 
 \item{modulus}{Modulus. Default 1}
+
+\item{engine}{The MDS engine: "smacof" (default, the function \code{smacofSym} of
+the package \code{smacof}) or "mdscale" (the function \code{\link{mdscale}} of
+this package, which minimises the criteria of the MATLAB function
+\code{mdscale}). With both engines \code{transf = "primary"},
+\code{"secondary"} or \code{"tertiary"} gives an ordinal MDS whatever
+\code{model} is. With "mdscale", \code{transf = "primary"} or
+\code{"secondary"} minimises the squared stress
+(\code{criterion = "sstress"}, the default of \code{\link{mdscale}}) with that
+approach to ties, and
+\code{transf = "ratio"} or \code{"none"} minimises the metric squared stress
+(\code{criterion = "metricsstress"}); the other transformations are not
+available. \code{minstress} and \code{itermax} are passed to
+\code{\link{mdscalecontrol}} as \code{tolfun} (and \code{tolx}) and
+\code{maxiter}.}
+
+\item{criterion}{Only for \code{engine = "mdscale"}: the criterion of
+\code{\link{mdscale}} ("stress", "sstress", "metricstress", "metricsstress",
+"sammon" or "strain"). Default NULL: the criterion implied by \code{model} and
+\code{transf}, as described above.}
+
+\item{nrep}{Only for \code{engine = "mdscale"}: the number of replicates (see the
+argument \code{replicates} of \code{\link{mdscale}}). Default 1.}
 }
 \value{
 A list containing all the control parameters
@@ -51,7 +77,7 @@ A list containing all the control parameters
 Utility function to use to set the control arguments of \code{kunfolding}
 }
 \seealso{
-\code{\link{kunfolding}}
+\code{\link{kunfolding}}, \code{\link{mdscale}}
 }
 \author{
 Antonio D'Ambrosio \email{antdambr@unina.it}

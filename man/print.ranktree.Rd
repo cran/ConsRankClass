@@ -12,7 +12,9 @@
 \item{\dots}{not used}
 }
 \value{
-print a brief summary of the prediction tree
+print a brief summary of the prediction tree. For a tree built with \code{model = "mallows"}
+(see \code{\link{ranktree}}) the summary concerns the Mallows models of the leaves: log-likelihood,
+deviance, number of parameters, AIC and BIC
 }
 \description{
 Print methods for objects of class \code{ranktree}

@@ -1,6 +1,7 @@
 #'Recursive partitioning method for the prediction of preference rankings based upon Kemeny distances
 #'
-#'Recursive partitioning method for the prediction of preference rankings based upon Kemeny distances.   
+#'Recursive partitioning method for the prediction of preference rankings based upon Kemeny distances
+#'(D'Ambrosio and Heiser, 2016), or distance-based tree with a Mallows model within each node (Lee and Yu, 2010).
 #'
 #' @param Y A n by m data matrix, in which there are n judges and m objects to be judged. Each row is a ranking of the objects which are represented by the columns. 
 #' @param X A dataframe containing the predictor, that must have n rows.
@@ -11,7 +12,7 @@
 #' to the consrank algorithm, which is called by \code{ranktree}
 #' @param \dots arguments passed bypassing \code{ranktreecontrol}
 #' 
-#' @details The user can use any algorithm implemented in the \code{consrank} function from the \pkg{ConsRank} package. All algorithms allow the user to set the option 'full=TRUE' 
+#' @details The user can use any algorithm implemented in the \code{consrank} function from the \pkg{ConsRank} package ("BB", "quick", "fast", "decor" or "BOLT", see \code{\link{ranktreecontrol}}). All algorithms allow the user to set the option 'full=TRUE' 
 #' if the median ranking(s) must be searched in the restricted space of permutations instead of in the unconstrained universe of rankings of n items including all possible ties. 
 #' The output consists in a object of the class "ranktree". It contains:
 #' \tabular{llll}{
@@ -47,7 +48,7 @@
 #' geneaoly \tab  \tab \tab data frame containing information about all nodes\cr
 #' idgenealogy \tab \tab \tab data frame containing information about all nodes in terms of nodes id\cr
 #' idparents \tab \tab \tab id of the parents of all the nodes\cr
-#' goodness \tab \tab \tab goodness -and badness- of fit measures of the tree: Tau_X, error, impurity\cr
+#' goodness \tab \tab \tab goodness -and badness- of fit measures of the tree: Tau_X, error, impurity (with \code{model = "mallows"} also deviance, log-likelihood, number of parameters, AIC, BIC)\cr
 #' nomin \tab \tab \tab information about nature of the predictors\cr 
 #' alpha \tab \tab \tab alpha parameter for pruning sequence\cr
 #' pruneinfo \tab \tab \tab list containing information about the pruning sequence:\cr
@@ -55,10 +56,93 @@
 #' \tab tau \tab \tab tau_X rank correlation coefficient of each subtree\cr
 #' \tab error \tab \tab error of each subtree\cr
 #' \tab termnodes \tab \tab number of terminal nodes of each subtree\cr
+#' \tab deviance \tab \tab (\code{model = "mallows"} only) deviance of each subtree\cr
+#' ktop \tab \tab \tab (\code{model = "mallows"} only) number of ranked positions of each ranking (M - 1 for complete rankings)\cr
 #' subtrees \tab \tab \tab list of each subtree created with the cost-complexity pruning procedure
-#'} 
-#'   
-#'  
+#'}
+#'
+#' \strong{Models.} Two approaches are available, chosen with the option \code{model} of
+#' \code{\link{ranktreecontrol}}.
+#'
+#' With \code{model = "kemeny"} (default) the tree is the recursive partitioning method of D'Ambrosio and
+#' Heiser (2016): the impurity of a node is based on Kemeny distances, and the class of a node is its median
+#' ranking computed with \code{consrank}. With \code{impurity = "pairwise"} (default) the impurity is the sum
+#' of the Kemeny distances between all the pairs of rankings within the node, divided by its size, as in
+#' D'Ambrosio and Heiser (2016): the splits do not depend on the median rankings, so the tree is the same
+#' with any \code{algorithm}. With \code{impurity = "median"} the impurity of a node is the sum of the Kemeny
+#' distances of its rankings from its median ranking (\code{impur} is this sum divided by the size of the
+#' node, i.e. the mean distance from the median, and \code{wimpur} is the sum divided by the sample size),
+#' and the best split maximises the decrease of this sum, divided by the sample size. The median rankings
+#' of the two children of every candidate split are computed from their combined input matrices (updated
+#' by cumulative sums over the cutting points of ordered predictors), so the class of a node is exactly the
+#' median ranking used for its impurity. With a heuristic \code{algorithm} the decrease of a split can be
+#' slightly negative.
+#'
+#' \strong{Objects not ranked.} With \code{model = "kemeny"} the objects not ranked by a judge are coded as
+#' \code{NA}, and the option \code{unranked} of \code{\link{ranktreecontrol}} says how they are treated. With
+#' \code{unranked = "last"} (default) they are tied in the position after the last object ranked by the judge, as
+#' in D'Ambrosio and Heiser (2016), and the rankings stored in the tree (\code{Y}) are completed in this way. With
+#' \code{unranked = "unknown"} (only with \code{impurity = "median"}) they come after the ranked objects, but their
+#' order is unknown: a pair of two objects not ranked by a judge is not observed, and it counts neither as a
+#' preference nor as a tie. The combined input matrix of a node then counts, for each pair, only the judges who rank
+#' at least one of its objects, and the impurity is the sum of the Kemeny distances from the median ranking computed
+#' on the observed pairs; \code{tau} and \code{error} of the nodes are the averaged \eqn{\tau_X}{tau_X} and the
+#' normalized Kemeny distance on the observed pairs, and so are \code{prunecost = "error"} and the measures of
+#' \code{validatetree}. For top-k lists ("choose and rank k objects out of n") this convention uses all the
+#' information given by the judges, and nothing more: the combined input matrix is the average of the matrices
+#' obtained by completing each top-k list in all the possible ways. The rankings stored in the tree keep the
+#' \code{NA}.
+#'
+#' The consensus of the nodes can be constrained with one of the options \code{nbuckets} (median bucket order with
+#' a fixed number of buckets), \code{bucketsizes} (median bucket order with a pattern of bucket sizes) and \code{topk}
+#' (median top-k list) of \code{\link{ranktreecontrol}}, computed by \code{\link[ConsRank]{mcbo}} and
+#' \code{\link[ConsRank]{consranktopk}} from the combined input matrix of the node. The class of each node is then
+#' the constrained consensus, and so are the measures based on it (\code{tau}, \code{error}, \code{validatetree},
+#' \code{predict}). With \code{impurity = "pairwise"} the tree is the same as without the constraint and only the
+#' classes change; with \code{impurity = "median"} the impurity is the sum of the distances from the constrained
+#' consensus, so the constraint drives the choice of the splits. No probability
+#' model is assumed, and the rankings can contain ties: the Kemeny distance is twice the Kendall distance for
+#' complete rankings, and is defined also for rankings with ties.
+#'
+#' With \code{model = "mallows"} the tree is the distance-based tree of Lee and Yu (2010): a Mallows model with
+#' Kendall distance is fitted by maximum likelihood within each node. The class of the node is the modal
+#' ranking of the model and the impurity is its deviance (\eqn{-2} times the log-likelihood) divided by the
+#' size of the node. The best split maximises the decrease in deviance
+#' \eqn{D_{father} - D_{left} - D_{right}}{D_father - D_left - D_right}, divided by the sample size (so
+#' \code{decrmin} is on this scale), and splits leaving in a child node fewer than \code{minprop} times the
+#' judges of the father node (default 10\%, as in Lee and Yu, 2010) are not considered. The cost-complexity
+#' pruning uses the deviance of the leaves. The nodes contain also \code{lambda} (the precision parameter of
+#' the Mallows model) and \code{deviance}; \code{goodness} contains the deviance, the log-likelihood, the
+#' number of parameters (one precision for each leaf and one for each split, the modal rankings are not
+#' counted, as in Lee and Yu, 2010), AIC and BIC of the tree, and \code{pruneinfo} the deviance of the
+#' subtrees. The measures based on Kemeny distances (\code{tau}, \code{error}) are computed as well, but
+#' \code{print}, \code{summary}, \code{plot} and \code{validatetree} report the measures of the Mallows models.
+#'
+#' The \code{"mallows"} model handles complete rankings and top-k partial rankings ("pick k out of M", as
+#' Inglehart's items in the \code{EVS} data). The unranked objects are coded as \code{NA}, or tied in the last
+#' position, and are assumed to be in unknown order: the probability of a top-k ranking is the sum of the
+#' probabilities of all its compatible complete rankings, as in Lee and Yu (2010). It is computed exactly in
+#' closed form (Fligner and Verducci, 1986), so the number of unranked objects is not limited. Rankings with
+#' ties among the ranked objects are not allowed (an error is returned): a tie expresses indifference, which a
+#' model on permutations cannot represent. The rankings stored in the tree (\code{Y}) are in standard form:
+#' ranked objects in positions 1, ..., k and unranked objects tied in position k + 1.
+#'
+#' The modal ranking of a node is the Kemeny median ranking restricted to permutations of the pairs ordered
+#' by the rankings, which for the Mallows model does not depend on \eqn{\lambda}{lambda}. With up to 8
+#' objects it is computed exactly by exhaustive search; with more objects the split search uses a local search
+#' (insertions of single objects), and the modal ranking of the nodes of the tree is computed with the
+#' branch-and-bound algorithm of \code{consrank} (\code{algorithm = "BB", full = TRUE}), which can be slow
+#' for many objects. When all the rankings of a node are equal to its modal ranking, \eqn{\lambda}{lambda} is
+#' set to \code{lambdamax}.
+#'
+#' Differences from Lee and Yu (2010): the parameters are maximum likelihood estimates computed exactly;
+#' weighted distances, \eqn{\phi}{phi}-component models and distances other than Kendall are not available;
+#' the growth of the tree is governed by \code{num} and \code{decrmin} as for the other model (Lee and Yu do
+#' not split nodes with fewer than 200 judges, which corresponds to \code{num = 200}), and the pruning
+#' sequence is validated with \code{validatetree}, which returns the deviance of the subtrees and the 1-SE
+#' choice.
+#'
+#'
 #' @return An object of the class ranktree. See details for detailed information.
 #' 
 #'  
@@ -117,13 +201,30 @@
 #' 
 #' #all info about the fit (id og the leaf, predictor values, and fit)
 #' rankfit$orderings
+#'
+#' #distance-based tree (Lee and Yu, 2010): Mallows model within the nodes, top-2 rankings
+#' #of Inglehart's items, the unranked items (NaN) are in unknown order
+#' data(EVS)
+#' set.seed(654)
+#' training <- sample(1911,1433)
+#' mtree <- ranktree(EVS$rankings[training,],EVS$predictors[training,],model="mallows",
+#'                   decrmin=0,num=200)
+#' mtree
+#' #deviance of the test rankings along the pruning sequence, and 1-SE choice
+#' vmtree <- validatetree(mtree,testX=EVS$predictors[-training,],testY=EVS$rankings[-training,])
+#' vmtree$deviance
+#' mtree1se <- getsubtree(mtree,vmtree$best_deviance1se)
+#' summary(mtree1se)
+#' plot(mtree1se,dispclass=TRUE)
 #' }
-#' 
-#' 
+#'
+#'
 #' @author Antonio D'Ambrosio \email{antdambr@unina.it}
-#' 
+#'
 #' @references D'Ambrosio, A., and Heiser W.J. (2016). A recursive partitioning method for the prediction of preference rankings based upon Kemeny distances. Psychometrika, vol. 81 (3), pp.774-94.
-#' 
+#' @references Lee, P.H., and Yu, P.L.H. (2010). Distance-based tree models for ranking data. Computational Statistics and Data Analysis, 54, 1672-1682.
+#' @references Fligner, M.A., and Verducci, J.S. (1986). Distance based ranking models. Journal of the Royal Statistical Society B, 48, 359-369.
+#'
 #' @seealso  \code{ranktreecontrol}, \code{plot.ranktree}, \code{summary.ranktree}, \code{getsubtree}, \code{validatetree}, \code{treepaths}, \code{nodepath}
 #' 
 #' 
@@ -166,8 +267,29 @@ ranktree <-  function(Y,X,prunplot=FALSE,
   # 
   
   xID=seq(1,N)
-  
-  
+
+  #splitting rule "mallows" (Lee and Yu, 2010): rankings in standard top-k form,
+  #statistics of each judge and context of the center search
+  MS <- NULL
+  if (identical(control$model,"mallows")){
+    if (is(control$minprop,"NULL")){control$minprop <- 0.1}
+    TK <- topkrankings(Y)
+    Y <- TK$Y
+    MS <- list(ST=mallowsstats(Y,TK$k), ctx=mallowsctx(C))
+    PS <- NULL
+  } else {
+    #objects not ranked by a judge (NA): tied after the last ranked object
+    #(unranked = "last"), or in unknown order (unranked = "unknown", see pairsignsunknown)
+    unknown <- identical(control$unranked,"unknown")
+    if (!unknown && anyNA(Y)) {Y <- fillunranked(Y)} #NA replaced by the position after the last ranked one
+    #pairwise preferences of each judge (see pairsigns): the impurity of any
+    #subset of judges is computed from counts, without the Kemeny distance matrix
+    PS <- if (unknown) pairsignsunknown(Y) else pairsigns(Y)
+    if (identical(control$impurity,"median") && is(PS,"NULL")){
+      stop("impurity = \"median\" requires rankings without missing values: remove or complete the rankings with NA, or use impurity = \"pairwise\".")
+    }
+  }
+
   L <- 1 #numbering of the list
   tree=list()
   tree$X <- X
@@ -179,15 +301,40 @@ ranktree <-  function(Y,X,prunplot=FALSE,
   tree$node$father[[L]] <- NULL #number of the father of the node
   tree$node$idfather[[L]] <- NA #id of the father node
   tree$node$size[[L]] <- N #size within node
-  tree$node$impur[[L]] <- tree$node$wimpur[[L]] <- rankimpurity(Y)
+  MR <- NULL #median ranking and impurity of the root (impurity = "median")
+  if (is(MS,"NULL")){
+    if (identical(control$impurity,"median")){
+      MR <- medimpurity(PS,xID,colnames(Y),control) #median ranking of the root and its impurity
+      tree$node$impur[[L]] <- tree$node$wimpur[[L]] <- MR$G/N #mean Kemeny distance from the median
+    } else {
+    tree$node$impur[[L]] <- tree$node$wimpur[[L]] <- pairimpurity(Y,PS,xID)
+    }
+  }
   tree$node$idatnode[[L]] <- xID #id of units in the node
   tree$control <- control
   #num=tree$control$num
   #decrmin=tree$control$decrmin
-  
-  CR=consrank(Y, algorithm=tree$control$algorithm, ps=tree$control$ps, full=tree$control$full,
-              itermax=tree$control$itermax, np=tree$control$np, gl=tree$control$gl,
-              ff=tree$control$ff, cr=tree$control$cr, proc=tree$control$proc)
+
+  if (!is(MS,"NULL")){
+
+    #Mallows model of the root node: impurity = mean deviance
+    MN <- mallowsnode(Y,MS$ST,xID,MS$ctx,control$lambdamax)
+    tree$node$impur[[L]] <- tree$node$wimpur[[L]] <- MN$deviance/N
+    tree$node$class[[L]] <- rank2order(MN$center,items=colnames(Y))
+    tree$node$nclass[[L]] <- MN$center
+    tree$node$mclass[[L]] <- MN$mcenter
+    tree$node$tau[[L]] <- tree$node$wtau[[L]] <- MN$tau
+    tree$node$werror[[L]] <- tree$node$error[[L]] <- MN$error
+    tree$node$lambda[[L]] <- MN$lambda
+    tree$node$deviance[[L]] <- MN$deviance
+
+  } else {
+
+  if (is(MR,"NULL")){
+  CR=nodeconsensus(Y, tree$control) #median ranking of the root node
+  } else {
+  CR=MR$CR #impurity = "median": the median ranking used for the impurity
+  }
   
   if( is(CR,"NULL") ){
     #if the combined input matrix contains either only zeros or only positive values, 
@@ -206,8 +353,18 @@ ranktree <-  function(Y,X,prunplot=FALSE,
   tree$node$class[[L]] <- rank2order(CR$Consensus[1,],items=colnames(Y)) #class assignment rule
   tree$node$nclass[[L]] <- CR$Consensus[1,] #numeric class
   tree$node$mclass[[L]]<- CR$Consensus  #class, containing eventually more than one median ranking
+  if (identical(control$unranked,"unknown")){
+    #objects in unknown order: tau and error on the observed pairs only (see medcounts)
+    tree$node$tau[[L]] <- tree$node$wtau[[L]] <- 1 - MR$G/MR$O   #goodness of fit
+    tree$node$werror[[L]] <- tree$node$error[[L]] <- MR$G/(2*MR$O)  #error within node
+    tree$opairs <- MR$O #observed pairs of the root: weights of the nodes
+  } else {
   tree$node$tau[[L]] <- tree$node$wtau[[L]] <- CR$Tau[1]   #goodness of fit
   tree$node$werror[[L]] <- tree$node$error[[L]] <- sum(kemenyd(Y,CR$Consensus))/(N*C*(C-1))  #error within node
+  }
+
+  } #end if mallows
+
   tree$numnodes <- 1 #number of nodes of the tree
   
   
@@ -240,10 +397,15 @@ ranktree <-  function(Y,X,prunplot=FALSE,
       #   
       # } else { #else aggiunta
         
-        RS <- ranksplit(Y,X,N,nomin,namespreds,tree$node$idatnode[[L[ind[i]]]])
-        if (RS$DecImp > tree$control$decrmin){
+        if (is(MS,"NULL")){
+          RS <- ranksplit(Y,X,N,nomin,namespreds,tree$node$idatnode[[L[ind[i]]]],PS,tree$control)
+        } else {
+          RS <- ranksplitmallows(Y,X,N,nomin,namespreds,tree$node$idatnode[[L[ind[i]]]],
+                                 MS$ST,MS$ctx,tree$control)
+        }
+        if (RS$DecImp > tree$control$decrmin && !is(RS$indexing,"NULL")){
           tree$node$terminal[[L[ind[i]]]] <- FALSE
-          tree <- addnode(tree,RS,L[ind[i]],C,N)
+          tree <- addnode(tree,RS,L[ind[i]],C,N,MS)
           tree$node$checkdecr[[L[ind[i]]]] <- TRUE
           #L <- seq(1:tree$numnodes)
         } else {
@@ -278,6 +440,10 @@ ranktree <-  function(Y,X,prunplot=FALSE,
   tree$goodness$error <- sum(unlist(tree$node$werror[tree$tsynth$children$measures$idt]))
   tree$goodness$tau <- sum(unlist(tree$node$wtau[tree$tsynth$children$measures$idt]))
   tree$goodness$impurity <- sum(unlist(tree$node$wimpur[tree$tsynth$children$measures$idt]))
+  if (!is(MS,"NULL")){
+    tree$ktop <- TK$k
+    tree$goodness <- c(tree$goodness, mallowsgoodness(tree))
+  }
   tree$nomin <- nomin
   
   #get pruning information
@@ -311,7 +477,7 @@ ranktree <-  function(Y,X,prunplot=FALSE,
 
 #-----------------------
 
-addnode <- function(Tree,RSpl,snod,C,N){
+addnode <- function(Tree,RSpl,snod,C,N,MS=NULL){
   
   numl <- Tree$numnodes +1 #number of list left node
   numr <- Tree$numnodes +2 #number of list right node
@@ -371,11 +537,40 @@ addnode <- function(Tree,RSpl,snod,C,N){
   #check for split
   Tree$node$checkdecr[[numl]] <- TRUE
   Tree$node$checkdecr[[numr]] <- TRUE
-  
+
+  if (!is(MS,"NULL")){
+
+    #rule "mallows": Mallows model within the children nodes
+    for (side in c("left","right")){
+      nl <- if (side=="left") numl else numr
+      idn <- RSpl$indexing[[side]]
+      MN <- mallowsnode(Tree$Y,MS$ST,idn,MS$ctx,Tree$control$lambdamax)
+      Tree$node$impur[[nl]] <- MN$deviance/length(idn)
+      Tree$node$wimpur[[nl]] <- MN$deviance/N
+      Tree$node$class[[nl]] <- rank2order(MN$center,items=colnames(Tree$Y))
+      Tree$node$nclass[[nl]] <- MN$center
+      Tree$node$mclass[[nl]] <- MN$mcenter
+      Tree$node$tau[[nl]] <- MN$tau
+      Tree$node$wtau[[nl]] <- MN$tau * (length(idn)/N)
+      Tree$node$error[[nl]] <- MN$error
+      Tree$node$werror[[nl]] <- MN$error * (length(idn)/N)
+      Tree$node$lambda[[nl]] <- MN$lambda
+      Tree$node$deviance[[nl]] <- MN$deviance
+    }
+
+    Tree$node$varsplit[[numl]] <- Tree$node$varsplit[[numr]] <- NA
+    Tree$node$varsplitid[[numr]] <- Tree$node$varsplitid[[numr]] <- NA
+
+    return(Tree)
+
+  }
+
   #consensus ranking within node
-  CRL <- consrank(Tree$Y[RSpl$indexing$left,], algorithm=Tree$control$algorithm, ps=Tree$control$ps, full=Tree$control$full,
-                  itermax=Tree$control$itermax, np=Tree$control$np, gl=Tree$control$gl,
-                  ff=Tree$control$ff, cr=Tree$control$cr, proc=Tree$control$proc)
+  if (is(RSpl$CR,"NULL")){
+  CRL <- nodeconsensus(Tree$Y[RSpl$indexing$left,], Tree$control) #median ranking of the left child
+  } else {
+  CRL <- RSpl$CR$left #impurity = "median": the median ranking found by the split search
+  }
   
   if( is(CRL,"NULL") ){
     #if the combined input matrix contains either only zeros or only positive values, 
@@ -394,9 +589,11 @@ addnode <- function(Tree,RSpl,snod,C,N){
   
   
   
-  CRR <- consrank(Tree$Y[RSpl$indexing$right,], algorithm=Tree$control$algorithm, ps=Tree$control$ps, full=Tree$control$full,
-                  itermax=Tree$control$itermax, np=Tree$control$np, gl=Tree$control$gl,
-                  ff=Tree$control$ff, cr=Tree$control$cr, proc=Tree$control$proc)
+  if (is(RSpl$CR,"NULL")){
+  CRR <- nodeconsensus(Tree$Y[RSpl$indexing$right,], Tree$control) #median ranking of the right child
+  } else {
+  CRR <- RSpl$CR$right #impurity = "median": the median ranking found by the split search
+  }
   
   if( is(CRR,"NULL") ){
     #if the combined input matrix contains either only zeros or only positive values, 
@@ -429,11 +626,26 @@ addnode <- function(Tree,RSpl,snod,C,N){
   Tree$node$wtau[[numr]] <- CRR$Tau[1] * (length(RSpl$indexing$right)/N)
   
   #error and weigthed error within node
+  if (identical(Tree$control$unranked,"unknown")){
+  #objects in unknown order: tau and error on the observed pairs only (see medcounts,
+  #which stores in the median ranking the distance G and the observed pairs O)
+  Tree$node$tau[[numl]] <- 1 - CRL$G/CRL$O
+  Tree$node$tau[[numr]] <- 1 - CRR$G/CRR$O
+  Tree$node$error[[numl]] <- CRL$G/(2*CRL$O)
+  Tree$node$error[[numr]] <- CRR$G/(2*CRR$O)
+  #weights: share of the observed pairs of the root (Tree$opairs), so that the
+  #sums over the leaves are tau and error of all the observed pairs
+  Tree$node$wtau[[numl]] <- Tree$node$tau[[numl]] * (CRL$O/Tree$opairs)
+  Tree$node$wtau[[numr]] <- Tree$node$tau[[numr]] * (CRR$O/Tree$opairs)
+  Tree$node$werror[[numl]] <- Tree$node$error[[numl]] * (CRL$O/Tree$opairs)
+  Tree$node$werror[[numr]] <- Tree$node$error[[numr]] * (CRR$O/Tree$opairs)
+  } else {
   Tree$node$error[[numl]] <- sum(kemenyd(Tree$Y[RSpl$indexing$left,],CRL$Consensus[1,]))/( (length(RSpl$indexing$left)) *C*(C-1))
   Tree$node$error[[numr]] <- sum(kemenyd(Tree$Y[RSpl$indexing$right,],CRR$Consensus[1,]))/( (length(RSpl$indexing$right))*C*(C-1))
-  
+
   Tree$node$werror[[numl]] <- Tree$node$error[[numl]] * (length(RSpl$indexing$left)/N)
   Tree$node$werror[[numr]] <- Tree$node$error[[numr]] * (length(RSpl$indexing$right)/N)
+  }
   
   #for a moment declare as NA the splitting variables potentially generated by subsequent splits
   
@@ -446,24 +658,287 @@ addnode <- function(Tree,RSpl,snod,C,N){
 } # end code
 
 #--------------------------------------
+## Median ranking of the judges in Y (model = "kemeny"), computed by consrank
+## with the options of ranktreecontrol. The options of BOLT (otp, maxjudges)
+## are passed only with algorithm = "BOLT", so that the calls with the other
+## algorithms are the same as in version 1.0.2. With cij (and nj, the number of
+## judges) the median ranking is computed from the combined input matrix
+## instead of Y (impurity = "median").
+
+nodeconsensus <- function(Y, control, cij=NULL, nj=NULL) {
+  if (!is(control$nbuckets,"NULL") || !is(control$bucketsizes,"NULL") || !is(control$topk,"NULL")) {
+    #constrained consensus: always from the combined input matrix, which works
+    #also with one judge or identical rankings (mcbo with the data does not)
+    if (is(cij,"NULL")) {
+      if (is.null(dim(Y))) Y <- matrix(Y, nrow=1, dimnames=list(NULL, names(Y))) #a single judge
+      cij <- combinpmatr(Y) #combined input matrix of the judges
+      nj <- nrow(Y) #number of judges
+    }
+    return(constrconsensus(cij, nj, control))
+  }
+  if (!is(cij,"NULL")) {
+    #from the combined input matrix (ps = FALSE: no messages during the split search)
+    if (identical(control$algorithm, "BOLT")) {
+      otp <- if (is.null(control$otp)) TRUE else control$otp #default if the control list is older
+      return(consrank(cij=cij, nj=nj, algorithm="BOLT", ps=FALSE, full=control$full, otp=otp))
+    }
+    return(consrank(cij=cij, nj=nj, algorithm=control$algorithm, ps=FALSE, full=control$full,
+                    itermax=control$itermax, np=control$np, gl=control$gl,
+                    ff=control$ff, cr=control$cr, proc=control$proc))
+  }
+  if (identical(control$algorithm, "BOLT")) {
+    otp <- if (is.null(control$otp)) TRUE else control$otp #default if the control list is older
+    maxjudges <- if (is.null(control$maxjudges)) Inf else control$maxjudges #same
+    consrank(Y, algorithm="BOLT", ps=control$ps, full=control$full,
+             otp=otp, maxjudges=maxjudges) #BOLT heuristic
+  } else {
+    consrank(Y, algorithm=control$algorithm, ps=control$ps, full=control$full,
+             itermax=control$itermax, np=control$np, gl=control$gl,
+             ff=control$ff, cr=control$cr, proc=control$proc) #the other algorithms, as before
+  }
+}
+
+#--------------------------------------
+## Constrained consensus of a node from its combined input matrix cij (nj
+## judges): median bucket order with nbuckets buckets or with the pattern
+## bucketsizes (ConsRank::mcbo, with the algorithm of ranktreecontrol), or
+## median top-k list (ConsRank::consranktopk: exact, or BOLT when algorithm =
+## "BOLT"). The output has the components Consensus, Tau and Eltime, as
+## consrank.
+
+constrconsensus <- function(cij, nj, control) {
+  if (!is(control$topk,"NULL")) {
+    alg <- if (identical(control$algorithm, "BOLT")) "BOLT" else "exact" #algorithm of consranktopk
+    out <- consranktopk(cij=cij, nj=nj, k=control$topk, ps=FALSE, algorithm=alg)
+  } else {
+    out <- mcbo(cij=cij, nj=nj, nbuckets=control$nbuckets, bucketsizes=control$bucketsizes,
+                algorithm=control$algorithm, ps=FALSE, itermax=control$itermax,
+                np=control$np, gl=control$gl, ff=control$ff, cr=control$cr) #median bucket order
+  }
+  return(list(Consensus=out$Consensus, Tau=out$Tau, Eltime=out$Eltime))
+}
+
+#--------------------------------------
+## Median impurity (impurity = "median"). The combined input matrix of a set of
+## m judges follows from the counts of their pairwise preferences (see
+## pairsigns): for the pair (a, b), a < b, with n+ judges preferring a, n-
+## preferring b and n0 = m - n+ - n- ties, c_ab = n+ + n0 - n- = m - 2 n- and
+## c_ba = m - 2 n+ (the matrix of combinpmatr). The median ranking is computed
+## from it, and the impurity G is the sum of the Kemeny distances of the judges
+## from the median ranking, computed exactly from the counts: the pair costs
+## 2 n- + n0 if the median prefers a, 2 n+ + n0 if it prefers b and n+ + n- if
+## it ties them (all integers, so G does not depend on rounding).
+## With unranked = "unknown" a pair is observed only by the judges who rank at
+## least one of its objects: with O of them (vector, one value per pair) the
+## same formulas hold with m replaced by O, i.e. c_ab = O - 2 n-, c_ba = O - 2 n+
+## and n0 = O - n+ - n- ties (the pairs not observed add nothing).
+
+cijcounts <- function(P, N, m, items, O=NULL){
+  M <- if (is(O,"NULL")) m else O #judges who observe each pair (all of them, or O)
+  n <- length(items) #number of objects
+  pr <- which(upper.tri(diag(n)), arr.ind=TRUE) #pairs (a, b), a < b, in the order of pairsigns
+  cij <- matrix(0, n, n, dimnames=list(items, items)) #combined input matrix, zero diagonal
+  cij[pr] <- M - 2*N #c_ab
+  cij[pr[, 2:1, drop=FALSE]] <- M - 2*P #c_ba
+  return(cij)
+}
+
+#sum of the Kemeny distances of m judges, with counts P and N, from the ranking cons
+#(with O: judges who observe each pair, the pairs not observed cost nothing)
+medcost <- function(P, N, m, cons, O=NULL){
+  M <- if (is(O,"NULL")) m else O #judges who observe each pair
+  n <- length(cons) #number of objects
+  pr <- which(upper.tri(diag(n)), arr.ind=TRUE) #pairs (a, b), a < b
+  d <- cons[pr[,2]] - cons[pr[,1]] #> 0: cons prefers a; < 0: prefers b; 0: tie
+  Z <- M - P - N #judges with a tie on the pair
+  return(sum(ifelse(d > 0, 2*N + Z, ifelse(d < 0, 2*P + Z, P + N))))
+}
+
+#median ranking (a consrank output) and impurity G of m judges with counts P and N
+#(and O, the judges who observe each pair, with unranked = "unknown")
+medcounts <- function(P, N, m, items, control, O=NULL){
+  cij <- cijcounts(P, N, m, items, O) #combined input matrix
+  utils::capture.output(CR <- nodeconsensus(NULL, control, cij=cij, nj=m)) #messages of degenerate matrices are not printed
+  if (is(CR,"NULL")){ #all-tie solution, as in addnode
+    mr <- matrix(1, nrow=1, ncol=length(items), dimnames=list(NULL, items))
+    CR <- list(Consensus=mr, Tau=sum(cij)/(m*length(items)*(length(items)-1)), Eltime=0)
+  }
+  G <- medcost(P, N, m, CR$Consensus[1,], O) #sum of the distances from the median ranking
+  if (is(O,"NULL")) {return(list(CR=CR, G=G))}
+  #unranked = "unknown": the distance G and the number of observed pairs (each
+  #pair once) are also stored with the median ranking, for tau and error of the node
+  CR$G <- G
+  CR$O <- sum(O)
+  return(list(CR=CR, G=G, O=sum(O)))
+}
+
+#median ranking and impurity G of the judges in rows id
+medimpurity <- function(PS, id, items, control){
+  P <- colSums(PS$P[id, , drop=FALSE]) #judges preferring the first object of each pair
+  N <- colSums(PS$N[id, , drop=FALSE]) #judges preferring the second object
+  O <- if (is(PS$O,"NULL")) NULL else colSums(PS$O[id, , drop=FALSE]) #judges observing each pair
+  return(medcounts(P, N, length(id), items, control, O))
+}
+
+#--------------------------------------
 
 rankimpurity <- function(Y) {
   SS=sum(kemenyd(Y))/nrow(Y) #Relaxing suggestion
   return(SS)
-  
+
 } #end function
 
 #--------------------------------------
 
-ranksplit = function(Y,X,N,nomin,namespreds,xID)
+## Fast impurity. For each pair of objects (a, b), a < b, the sign of
+## Y[, b] - Y[, a] tells whether a judge prefers a (+1), b (-1) or neither
+## (0, tie). Two judges contribute 2 to the Kemeny distance on that pair if
+## their signs are opposite and 1 if exactly one of them is a tie, so with
+## n+, n- and n0 judges of each kind
+##   sum_{k<h} kemd(Y_k, Y_h) = sum_{a<b} [2 n+ n- + n0 (n+ + n-)].
+## All the terms are integers, hence the result is the same as
+## sum(kemenyd(Y)) bit for bit (and so are the trees).
+
+pairsigns <- function(Y){
+
+  if (anyNA(Y)) {return(NULL)} #missing values: the Kemeny distance matrix is used
+
+  pr <- which(upper.tri(diag(ncol(Y))), arr.ind=TRUE)
+  D <- Y[, pr[,2], drop=FALSE] - Y[, pr[,1], drop=FALSE]
+
+  return(list(P = 1*(D>0), N = 1*(D<0)))
+
+} #end function
+
+#--------------------------------------
+
+## Pairwise preferences with unranked = "unknown". The objects not ranked by a
+## judge (NA) come after the ranked ones, in unknown order. For the pair (a, b),
+## a < b: P = 1 if the judge prefers a (a ranked ahead of b, or a ranked and b
+## not), N = 1 if the judge prefers b, O = 1 if the judge observes the pair (at
+## least one of a and b is ranked). A pair of two unranked objects has
+## P = N = O = 0: it does not count, neither as a preference nor as a tie.
+
+pairsignsunknown <- function(Y){
+
+  if (any(rowSums(!is.na(Y)) == 0)) {
+    stop("every judge must rank at least one object: remove the rows of Y with only missing values.")
+  }
+  pr <- which(upper.tri(diag(ncol(Y))), arr.ind=TRUE) #pairs (a, b), a < b
+  Ya <- Y[, pr[,1], drop=FALSE] #positions of a
+  Yb <- Y[, pr[,2], drop=FALSE] #positions of b
+  na <- is.na(Ya) #a not ranked
+  nb <- is.na(Yb) #b not ranked
+  D <- Yb - Ya #> 0: a ahead of b (NA if one of them is not ranked)
+  P <- (!na & !nb & D > 0) | (!na & nb) #a ahead of b, or a ranked and b not
+  N <- (!na & !nb & D < 0) | (na & !nb) #b ahead of a, or b ranked and a not
+  O <- !(na & nb) #pair observed: at least one of a and b ranked
+
+  return(list(P = 1*P, N = 1*N, O = 1*O))
+
+} #end function
+
+#--------------------------------------
+
+## unranked = "last": the objects not ranked by a judge (NA) are tied in the
+## position after the worst position used by the judge.
+
+fillunranked <- function(Y){
+
+  if (any(rowSums(!is.na(Y)) == 0)) {
+    stop("every judge must rank at least one object: remove the rows of Y with only missing values.")
+  }
+  last <- apply(Y, 1, max, na.rm=TRUE) + 1 #position after the last ranked object, judge by judge
+  miss <- which(is.na(Y), arr.ind=TRUE) #cells (judge, object) not ranked
+  Y[miss] <- last[miss[,1]] #each one gets the position of its judge
+  return(Y)
+
+} #end function
+
+#--------------------------------------
+
+## Agreement between the rankings Y of some judges, with NA for the objects in
+## unknown order (unranked = "unknown"), and the rankings Fit assigned to them
+## (one row each): on each observed pair the distance is 0 if they agree, 1 if
+## exactly one of them is a tie and 2 if they are opposite. tau = 1 - G / O and
+## error = G / (2 O), with G the total distance and O the number of observed
+## pairs (each pair once): the averaged tau_X and the normalized Kemeny distance
+## on the observed pairs, as for the nodes of the tree.
+
+unknownfit <- function(Y, Fit){
+
+  PS <- pairsignsunknown(Y) #preferences of the judges on each pair
+  pr <- which(upper.tri(diag(ncol(Y))), arr.ind=TRUE) #pairs (a, b), a < b
+  sy <- PS$P - PS$N #judge: 1 prefers a, -1 prefers b, 0 tie (or pair not observed)
+  sf <- sign(Fit[, pr[,2], drop=FALSE] - Fit[, pr[,1], drop=FALSE]) #same for the assigned rankings
+  Gh <- rowSums(PS$O * abs(sy - sf)) #distance of each judge on its observed pairs
+  Oh <- rowSums(PS$O) #observed pairs of each judge
+  G <- sum(PS$O * abs(sy - sf)) #total distance on the observed pairs
+  O <- sum(PS$O) #observed pairs
+  #Gh and Oh are used by validatetree for the standard error of tau
+  return(list(tau = 1 - G/O, error = G/(2*O), Gh = Gh, Oh = Oh))
+
+} #end function
+
+#--------------------------------------
+
+#sum over all pairs of judges of the Kemeny distances, from the counts P, N
+#(vectors, or matrices with one row per subset) of m judges
+
+pairsumkemd <- function(P,N,m){
+
+  Z <- m - P - N
+
+  if (is.matrix(P)) {
+    return(rowSums(2*P*N + Z*(P+N)))
+  } else {
+    return(sum(2*P*N + Z*(P+N)))
+  }
+
+} #end function
+
+#--------------------------------------
+
+#impurity of the judges in rows id: identical to rankimpurity(Y[id,])
+
+pairimpurity <- function(Y,PS,id){
+
+  if (is(PS,"NULL")) {return(rankimpurity(Y[id,]))}
+
+  P <- colSums(PS$P[id, , drop=FALSE])
+  N <- colSums(PS$N[id, , drop=FALSE])
+
+  return(pairsumkemd(P,N,length(id))/length(id))
+
+} #end function
+
+#--------------------------------------
+
+#cumulative sums down the columns of a matrix (always returns a matrix)
+
+colcumsum <- function(A){
+
+  return(matrix(apply(A, 2, cumsum), nrow=nrow(A)))
+
+} #end function
+
+#--------------------------------------
+
+ranksplit = function(Y,X,N,nomin,namespreds,xID,PS=NULL,control=NULL)
 {
-  
-  
+
+
+  med <- identical(control$impurity,"median") #median impurity (otherwise pairwise)
+  items <- colnames(Y) #names of the objects
   # r = nrow(X[xID,])
   if (is.null(nrow(X[xID,]))){r=length(X[xID,])}
   npred=ncol(X[xID,])
   if (is.null(ncol(X[xID,]))){npred=1}
-  ImpFather = rankimpurity(Y[xID,])/N
+  if (med) {
+    ImpFather = medimpurity(PS,xID,items,control)$G/N #sum of distances from the median, over N
+  } else {
+  ImpFather = pairimpurity(Y,PS,xID)/N
+  }
   
   tablesplit=matrix(0,4,npred)
   colnames(tablesplit)=namespreds
@@ -509,17 +984,58 @@ ranksplit = function(Y,X,N,nomin,namespreds,xID)
         
       } else {
         
-        iDL=lapply(h[-length(h)],FUN=function(h) which(x<=h))
-        iDR=lapply(h[-length(h)],FUN=function(h) which(x>h))
-      
-        # print(length(h))
-        # flush.console()
-      
-      
-        primp=sapply(1:length(iDL), function(row)
-        ImpFather-( ( ifelse(length(iDL[[row]])==1,0,rankimpurity(Y[xID[iDL[[row]]],])/N) ) +
-                      (ifelse(length(iDR[[row]])==1,0,rankimpurity(Y[xID[iDR[[row]]],])/N)  ) )
-       )
+        if (is(PS,"NULL")) {
+
+          iDL=lapply(h[-length(h)],FUN=function(h) which(x<=h))
+          iDR=lapply(h[-length(h)],FUN=function(h) which(x>h))
+
+          primp=sapply(1:length(iDL), function(row)
+            ImpFather-( ( ifelse(length(iDL[[row]])==1,0,rankimpurity(Y[xID[iDL[[row]]],])/N) ) +
+                          (ifelse(length(iDR[[row]])==1,0,rankimpurity(Y[xID[iDR[[row]]],])/N)  ) )
+          )
+
+        } else {
+
+          #all the cutting points at once: the counts of the judges with
+          #x <= h[k] are cumulative sums over the sorted values of x
+          g <- match(x,h)
+          ok <- which(!is.na(g))
+          nh <- length(h)-1
+          PL <- colcumsum(rowsum(PS$P[xID[ok], , drop=FALSE], g[ok], reorder=TRUE))
+          NL <- colcumsum(rowsum(PS$N[xID[ok], , drop=FALSE], g[ok], reorder=TRUE))
+          mL <- cumsum(tabulate(g[ok], nbins=length(h)))[1:nh]
+          mR <- length(ok) - mL
+          PR <- matrix(PL[nh+1,], nh, ncol(PL), byrow=TRUE) - PL[1:nh, , drop=FALSE]
+          NR <- matrix(NL[nh+1,], nh, ncol(NL), byrow=TRUE) - NL[1:nh, , drop=FALSE]
+          PL <- PL[1:nh, , drop=FALSE]
+          NL <- NL[1:nh, , drop=FALSE]
+          OL <- OR <- NULL #judges observing each pair (unranked = "unknown" only)
+          if (!is(PS$O,"NULL")) {
+            OL <- colcumsum(rowsum(PS$O[xID[ok], , drop=FALSE], g[ok], reorder=TRUE)) #left child, cumulative
+            OR <- matrix(OL[nh+1,], nh, ncol(OL), byrow=TRUE) - OL[1:nh, , drop=FALSE] #right child
+            OL <- OL[1:nh, , drop=FALSE]
+          }
+
+          if (med) {
+            #cutting points considered: all, or at most maxcuts of them, those
+            #leaving in the left child the proportions j/(maxcuts+1) of the judges
+            ks <- 1:nh
+            if (!is(control$maxcuts,"NULL") && nh > control$maxcuts) {
+              tgt <- (1:control$maxcuts) * length(ok) / (control$maxcuts + 1) #target sizes of the left child
+              ks <- unique(sapply(tgt, function(s) which.min(abs(mL - s)))) #nearest cutting points
+            }
+            #median impurity of the two children for every cutting point considered
+            primp <- rep(-Inf, nh) #the other cutting points are never chosen
+            primp[ks]=sapply(ks, function(k)
+              ImpFather-( medcounts(PL[k,],NL[k,],mL[k],items,control,if (is(OL,"NULL")) NULL else OL[k,])$G/N +
+                            medcounts(PR[k,],NR[k,],mR[k],items,control,if (is(OR,"NULL")) NULL else OR[k,])$G/N ) )
+          } else {
+          #same operations, in the same order, as the code above
+          primp=ImpFather-( ( ifelse(mL==1,0,(pairsumkemd(PL,NL,mL)/mL)/N) ) +
+                              (ifelse(mR==1,0,(pairsumkemd(PR,NR,mR)/mR)/N)  ) )
+          }
+
+        }
 
 
         md=which.max(unlist(primp))
@@ -543,7 +1059,9 @@ ranksplit = function(Y,X,N,nomin,namespreds,xID)
     
     else{
       
-      Nspl=nominalsplit(x,Y[xID,],ImpFather,N)
+      PSnode <- if (is(PS,"NULL")) NULL else list(P=PS$P[xID, , drop=FALSE], N=PS$N[xID, , drop=FALSE])
+      if (!is(PS$O,"NULL")) {PSnode$O <- PS$O[xID, , drop=FALSE]} #judges observing each pair ("unknown")
+      Nspl=nominalsplit(x,Y[xID,],ImpFather,N,PSnode,control)
       if (Nspl$Decr==0){
         
         tablesplit[1,i]=0
@@ -586,11 +1104,27 @@ ranksplit = function(Y,X,N,nomin,namespreds,xID)
   }
   
   Nodeimpurity=list(left=NA,right=NA)
-  
-  Nodeimpurity$left <- ifelse(length(indexing$left)==1,0,rankimpurity(Y[indexing$left,]))
-  Nodeimpurity$right <- ifelse(length(indexing$right)==1,0,rankimpurity(Y[indexing$right,]))
-  
-  return( list(DecImp=DecImp, indexing=indexing, 
+
+  if (med) {
+    #median impurity: mean distance from the median ranking of each child, whose
+    #median rankings are returned (they become the classes of the children)
+    CRnodes <- NULL
+    if (!anyNA(indexing$left) && !anyNA(indexing$right)) {
+      ML <- medimpurity(PS,indexing$left,items,control)
+      MRt <- medimpurity(PS,indexing$right,items,control)
+      Nodeimpurity$left <- ML$G/length(indexing$left)
+      Nodeimpurity$right <- MRt$G/length(indexing$right)
+      CRnodes <- list(left=ML$CR, right=MRt$CR)
+    }
+    return( list(DecImp=DecImp, indexing=indexing,
+                 custSplit=cutSplit, NodeImpurity=Nodeimpurity, SplitVar=namespreds[bestsplit], idSplitVar=bestsplit,
+                 CR=CRnodes ) )
+  }
+
+  Nodeimpurity$left <- ifelse(length(indexing$left)==1,0,pairimpurity(Y,PS,indexing$left))
+  Nodeimpurity$right <- ifelse(length(indexing$right)==1,0,pairimpurity(Y,PS,indexing$right))
+
+  return( list(DecImp=DecImp, indexing=indexing,
                custSplit=cutSplit, NodeImpurity=Nodeimpurity, SplitVar=namespreds[bestsplit], idSplitVar=bestsplit ) )
   
   
@@ -683,8 +1217,14 @@ splittingvariables = function(X){
 
 #' @importFrom methods is
 
-nominalsplit = function(X,Y,ImpFather,N){
+nominalsplit = function(X,Y,ImpFather,N,PS=NULL,control=NULL){
 
+  if (identical(control$impurity,"median")) {
+    #median impurity: sum of the distances from the median ranking of the group
+    pairimpurity <- function(Y,PS,id) medimpurity(PS,id,colnames(Y),control)$G
+    #(as for the pairwise impurity, a group with a single judge gets impurity 0
+    #below; it differs from G only with full = TRUE and a ranking with ties)
+  }
   x=splittingvariables(X)
   
   if( is(x,"NULL")  ){ #if null, exit function
@@ -704,8 +1244,8 @@ nominalsplit = function(X,Y,ImpFather,N){
       indleft <- which(X==x)
       indright <- which(X!=x)
 
-      GL <- ifelse(length(indleft)==1,0,rankimpurity(Y[indleft,]))
-      GR <- ifelse(length(indright)==1,0,rankimpurity(Y[indright,]))
+      GL <- ifelse(length(indleft)==1,0,pairimpurity(Y,PS,indleft))
+      GR <- ifelse(length(indright)==1,0,pairimpurity(Y,PS,indright))
       
       Delta = ImpFather - (GL/N + GR/N)
 
@@ -730,8 +1270,8 @@ nominalsplit = function(X,Y,ImpFather,N){
           right=which(is.na(match(X,x[j,])))
         }
         
-        GL <- ifelse(length(left)==1,0,rankimpurity(Y[left,]))
-        GR <- ifelse(length(right)==1,0,rankimpurity(Y[right,]))
+        GL <- ifelse(length(left)==1,0,pairimpurity(Y,PS,left))
+        GR <- ifelse(length(right)==1,0,pairimpurity(Y,PS,right))
         
         
         Delta[1,j]= ImpFather - (GL/N + GR/N)
@@ -755,8 +1295,8 @@ nominalsplit = function(X,Y,ImpFather,N){
         indright=which(is.na(match(X,x[j,])))
       }
       
-      GL <- ifelse(length(indleft)==1,0,rankimpurity(Y[indleft,]))
-      GR <- ifelse(length(indright)==1,0,rankimpurity(Y[indright,]))
+      GL <- ifelse(length(indleft)==1,0,pairimpurity(Y,PS,indleft))
+      GR <- ifelse(length(indright)==1,0,pairimpurity(Y,PS,indright))
 
       
       if (is(X,"factor")){
@@ -862,6 +1402,17 @@ prune <- function(Tree){
   
   #optimal pruning sequence of the tree
   tsynth <- Tree$tsynth
+
+  if (is(tsynth$parents,"logical")){ #tree with only the root node: nothing to prune
+    Tree$alpha <- 0
+    Tree$pruneinfo$prunelist <- 0
+    Tree$pruneinfo$tau <- Tree$goodness$tau
+    Tree$pruneinfo$error <- Tree$goodness$error
+    Tree$pruneinfo$termnodes <- 1
+    if (!is(Tree$goodness$deviance,"NULL")) {Tree$pruneinfo$deviance <- Tree$goodness$deviance}
+    Tree$subtrees <- list(Tree)
+    return(Tree)
+  }
   N <- Tree$numnodes
   
   #get internal nodes
@@ -875,7 +1426,14 @@ prune <- function(Tree){
   
   isleaf <- treatisleaf <- unlist(Tree$node$terminal)
   
-  nodecost <- costsum <- unlist(Tree$node$wimpur)
+  #cost of the cost-complexity pruning: weighted impurity (default) or
+  #weighted error (Kemeny distance between the rankings and the median ranking of the node)
+  #(model "mallows": always the deviance of the leaves)
+  if (identical(Tree$control$prunecost,"error") && !identical(Tree$control$model,"mallows")){
+    nodecost <- costsum <- unlist(Tree$node$werror)
+  } else {
+    nodecost <- costsum <- unlist(Tree$node$wimpur)
+  }
   nodeerr <- errsum <- unlist(Tree$node$werror)
   nodetau <- tausum <- unlist(Tree$node$wtau)
   
@@ -1007,7 +1565,7 @@ prune <- function(Tree){
   
   subtrees <- vector(mode = "list", length = (length(ids)+1))
   
-  taos <- errors <- rep(0,(length(ids)+1))
+  taos <- errors <- devs <- rep(0,(length(ids)+1))
   
   subtrees[[1]] <- Tree
   
@@ -1019,6 +1577,7 @@ prune <- function(Tree){
     
     taos[(j+1)] <- sub$goodness$tau
     errors[(j+1)] <- sub$goodness$error
+    if (!is(Tree$goodness$deviance,"NULL")) {devs[(j+1)] <- sub$goodness$deviance}
     
     subtrees[[(j+1)]] <- sub #era subtrees[[j]]
     
@@ -1033,6 +1592,10 @@ prune <- function(Tree){
   Tree$pruneinfo$tau <- taos
   Tree$pruneinfo$error <- errors
   Tree$pruneinfo$termnodes <- ntermnodes[1:(prunestep+1)]
+  if (!is(Tree$goodness$deviance,"NULL")){
+    devs[1] <- Tree$goodness$deviance
+    Tree$pruneinfo$deviance <- devs
+  }
   Tree$subtrees <- subtrees
   
   return(Tree)

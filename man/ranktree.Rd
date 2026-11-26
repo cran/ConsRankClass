@@ -24,10 +24,11 @@ to the consrank algorithm, which is called by \code{ranktree}}
 An object of the class ranktree. See details for detailed information.
 }
 \description{
-Recursive partitioning method for the prediction of preference rankings based upon Kemeny distances.
+Recursive partitioning method for the prediction of preference rankings based upon Kemeny distances
+(D'Ambrosio and Heiser, 2016), or distance-based tree with a Mallows model within each node (Lee and Yu, 2010).
 }
 \details{
-The user can use any algorithm implemented in the \code{consrank} function from the \pkg{ConsRank} package. All algorithms allow the user to set the option 'full=TRUE' 
+The user can use any algorithm implemented in the \code{consrank} function from the \pkg{ConsRank} package ("BB", "quick", "fast", "decor" or "BOLT", see \code{\link{ranktreecontrol}}). All algorithms allow the user to set the option 'full=TRUE' 
 if the median ranking(s) must be searched in the restricted space of permutations instead of in the unconstrained universe of rankings of n items including all possible ties. 
 The output consists in a object of the class "ranktree". It contains:
 \tabular{llll}{
@@ -63,7 +64,7 @@ tsynt \tab \tab \tab list containing the synthesis of the tree:\cr
 geneaoly \tab  \tab \tab data frame containing information about all nodes\cr
 idgenealogy \tab \tab \tab data frame containing information about all nodes in terms of nodes id\cr
 idparents \tab \tab \tab id of the parents of all the nodes\cr
-goodness \tab \tab \tab goodness -and badness- of fit measures of the tree: Tau_X, error, impurity\cr
+goodness \tab \tab \tab goodness -and badness- of fit measures of the tree: Tau_X, error, impurity (with \code{model = "mallows"} also deviance, log-likelihood, number of parameters, AIC, BIC)\cr
 nomin \tab \tab \tab information about nature of the predictors\cr 
 alpha \tab \tab \tab alpha parameter for pruning sequence\cr
 pruneinfo \tab \tab \tab list containing information about the pruning sequence:\cr
@@ -71,8 +72,91 @@ pruneinfo \tab \tab \tab list containing information about the pruning sequence:
 \tab tau \tab \tab tau_X rank correlation coefficient of each subtree\cr
 \tab error \tab \tab error of each subtree\cr
 \tab termnodes \tab \tab number of terminal nodes of each subtree\cr
+\tab deviance \tab \tab (\code{model = "mallows"} only) deviance of each subtree\cr
+ktop \tab \tab \tab (\code{model = "mallows"} only) number of ranked positions of each ranking (M - 1 for complete rankings)\cr
 subtrees \tab \tab \tab list of each subtree created with the cost-complexity pruning procedure
 }
+
+\strong{Models.} Two approaches are available, chosen with the option \code{model} of
+\code{\link{ranktreecontrol}}.
+
+With \code{model = "kemeny"} (default) the tree is the recursive partitioning method of D'Ambrosio and
+Heiser (2016): the impurity of a node is based on Kemeny distances, and the class of a node is its median
+ranking computed with \code{consrank}. With \code{impurity = "pairwise"} (default) the impurity is the sum
+of the Kemeny distances between all the pairs of rankings within the node, divided by its size, as in
+D'Ambrosio and Heiser (2016): the splits do not depend on the median rankings, so the tree is the same
+with any \code{algorithm}. With \code{impurity = "median"} the impurity of a node is the sum of the Kemeny
+distances of its rankings from its median ranking (\code{impur} is this sum divided by the size of the
+node, i.e. the mean distance from the median, and \code{wimpur} is the sum divided by the sample size),
+and the best split maximises the decrease of this sum, divided by the sample size. The median rankings
+of the two children of every candidate split are computed from their combined input matrices (updated
+by cumulative sums over the cutting points of ordered predictors), so the class of a node is exactly the
+median ranking used for its impurity. With a heuristic \code{algorithm} the decrease of a split can be
+slightly negative.
+
+\strong{Objects not ranked.} With \code{model = "kemeny"} the objects not ranked by a judge are coded as
+\code{NA}, and the option \code{unranked} of \code{\link{ranktreecontrol}} says how they are treated. With
+\code{unranked = "last"} (default) they are tied in the position after the last object ranked by the judge, as
+in D'Ambrosio and Heiser (2016), and the rankings stored in the tree (\code{Y}) are completed in this way. With
+\code{unranked = "unknown"} (only with \code{impurity = "median"}) they come after the ranked objects, but their
+order is unknown: a pair of two objects not ranked by a judge is not observed, and it counts neither as a
+preference nor as a tie. The combined input matrix of a node then counts, for each pair, only the judges who rank
+at least one of its objects, and the impurity is the sum of the Kemeny distances from the median ranking computed
+on the observed pairs; \code{tau} and \code{error} of the nodes are the averaged \eqn{\tau_X}{tau_X} and the
+normalized Kemeny distance on the observed pairs, and so are \code{prunecost = "error"} and the measures of
+\code{validatetree}. For top-k lists ("choose and rank k objects out of n") this convention uses all the
+information given by the judges, and nothing more: the combined input matrix is the average of the matrices
+obtained by completing each top-k list in all the possible ways. The rankings stored in the tree keep the
+\code{NA}.
+
+The consensus of the nodes can be constrained with one of the options \code{nbuckets} (median bucket order with
+a fixed number of buckets), \code{bucketsizes} (median bucket order with a pattern of bucket sizes) and \code{topk}
+(median top-k list) of \code{\link{ranktreecontrol}}, computed by \code{\link[ConsRank]{mcbo}} and
+\code{\link[ConsRank]{consranktopk}} from the combined input matrix of the node. The class of each node is then
+the constrained consensus, and so are the measures based on it (\code{tau}, \code{error}, \code{validatetree},
+\code{predict}). With \code{impurity = "pairwise"} the tree is the same as without the constraint and only the
+classes change; with \code{impurity = "median"} the impurity is the sum of the distances from the constrained
+consensus, so the constraint drives the choice of the splits. No probability
+model is assumed, and the rankings can contain ties: the Kemeny distance is twice the Kendall distance for
+complete rankings, and is defined also for rankings with ties.
+
+With \code{model = "mallows"} the tree is the distance-based tree of Lee and Yu (2010): a Mallows model with
+Kendall distance is fitted by maximum likelihood within each node. The class of the node is the modal
+ranking of the model and the impurity is its deviance (\eqn{-2} times the log-likelihood) divided by the
+size of the node. The best split maximises the decrease in deviance
+\eqn{D_{father} - D_{left} - D_{right}}{D_father - D_left - D_right}, divided by the sample size (so
+\code{decrmin} is on this scale), and splits leaving in a child node fewer than \code{minprop} times the
+judges of the father node (default 10\%, as in Lee and Yu, 2010) are not considered. The cost-complexity
+pruning uses the deviance of the leaves. The nodes contain also \code{lambda} (the precision parameter of
+the Mallows model) and \code{deviance}; \code{goodness} contains the deviance, the log-likelihood, the
+number of parameters (one precision for each leaf and one for each split, the modal rankings are not
+counted, as in Lee and Yu, 2010), AIC and BIC of the tree, and \code{pruneinfo} the deviance of the
+subtrees. The measures based on Kemeny distances (\code{tau}, \code{error}) are computed as well, but
+\code{print}, \code{summary}, \code{plot} and \code{validatetree} report the measures of the Mallows models.
+
+The \code{"mallows"} model handles complete rankings and top-k partial rankings ("pick k out of M", as
+Inglehart's items in the \code{EVS} data). The unranked objects are coded as \code{NA}, or tied in the last
+position, and are assumed to be in unknown order: the probability of a top-k ranking is the sum of the
+probabilities of all its compatible complete rankings, as in Lee and Yu (2010). It is computed exactly in
+closed form (Fligner and Verducci, 1986), so the number of unranked objects is not limited. Rankings with
+ties among the ranked objects are not allowed (an error is returned): a tie expresses indifference, which a
+model on permutations cannot represent. The rankings stored in the tree (\code{Y}) are in standard form:
+ranked objects in positions 1, ..., k and unranked objects tied in position k + 1.
+
+The modal ranking of a node is the Kemeny median ranking restricted to permutations of the pairs ordered
+by the rankings, which for the Mallows model does not depend on \eqn{\lambda}{lambda}. With up to 8
+objects it is computed exactly by exhaustive search; with more objects the split search uses a local search
+(insertions of single objects), and the modal ranking of the nodes of the tree is computed with the
+branch-and-bound algorithm of \code{consrank} (\code{algorithm = "BB", full = TRUE}), which can be slow
+for many objects. When all the rankings of a node are equal to its modal ranking, \eqn{\lambda}{lambda} is
+set to \code{lambdamax}.
+
+Differences from Lee and Yu (2010): the parameters are maximum likelihood estimates computed exactly;
+weighted distances, \eqn{\phi}{phi}-component models and distances other than Kendall are not available;
+the growth of the tree is governed by \code{num} and \code{decrmin} as for the other model (Lee and Yu do
+not split nodes with fewer than 200 judges, which corresponds to \code{num = 200}), and the pruning
+sequence is validated with \code{validatetree}, which returns the deviance of the subtrees and the 1-SE
+choice.
 }
 \examples{
 data("Univranks")
@@ -128,12 +212,31 @@ rankfit$orderings
 
 #all info about the fit (id og the leaf, predictor values, and fit)
 rankfit$orderings
+
+#distance-based tree (Lee and Yu, 2010): Mallows model within the nodes, top-2 rankings
+#of Inglehart's items, the unranked items (NaN) are in unknown order
+data(EVS)
+set.seed(654)
+training <- sample(1911,1433)
+mtree <- ranktree(EVS$rankings[training,],EVS$predictors[training,],model="mallows",
+                  decrmin=0,num=200)
+mtree
+#deviance of the test rankings along the pruning sequence, and 1-SE choice
+vmtree <- validatetree(mtree,testX=EVS$predictors[-training,],testY=EVS$rankings[-training,])
+vmtree$deviance
+mtree1se <- getsubtree(mtree,vmtree$best_deviance1se)
+summary(mtree1se)
+plot(mtree1se,dispclass=TRUE)
 }
 
 
 }
 \references{
 D'Ambrosio, A., and Heiser W.J. (2016). A recursive partitioning method for the prediction of preference rankings based upon Kemeny distances. Psychometrika, vol. 81 (3), pp.774-94.
+
+Lee, P.H., and Yu, P.L.H. (2010). Distance-based tree models for ranking data. Computational Statistics and Data Analysis, 54, 1672-1682.
+
+Fligner, M.A., and Verducci, J.S. (1986). Distance based ranking models. Journal of the Royal Statistical Society B, 48, 359-369.
 }
 \seealso{
 \code{ranktreecontrol}, \code{plot.ranktree}, \code{summary.ranktree}, \code{getsubtree}, \code{validatetree}, \code{treepaths}, \code{nodepath}

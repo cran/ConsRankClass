@@ -140,6 +140,10 @@ getsubtree <- function(Tree,cut,tokeep=NULL){
   subtree$goodness$error <- sum(unlist(subtree$node$werror[subtree$tsynth$children$measures$idt]))
   subtree$goodness$tau <- sum(unlist(subtree$node$wtau[subtree$tsynth$children$measures$idt]))
   subtree$goodness$impurity <- sum(unlist(subtree$node$wimpur[subtree$tsynth$children$measures$idt]))
+  subtree$ktop <- Tree$ktop
+  if (!is(subtree$node$deviance,"NULL")){
+    subtree$goodness <- c(subtree$goodness, mallowsgoodness(subtree))
+  }
   subtree$X <- Tree$X
   subtree$Y <- Tree$Y
   subtree$control <- Tree$control

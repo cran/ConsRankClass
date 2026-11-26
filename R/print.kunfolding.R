@@ -17,14 +17,16 @@ print.kunfolding <- function(x,...){
   
   obj <- "\nKemeny-equivalent augmented unfolding: \n"
   cat(obj)
-  if(out$transf=="primary" || out$transf=="secondary" || out$transf=="tertiary"){
+  if(identical(out$engine, "mdscale")){ #mdscale engine
+    cat("mdscale engine minimizing", out$criterion, "\n\n")
+  } else if(out$transf=="primary" || out$transf=="secondary" || out$transf=="tertiary"){
     cat("smacof engine minimizing raw stress: ", out$model, "mds with", out$transf, "approach to ties transformation.", "\n\n")
   } else {
     cat("smacof engine minimizing raw stress: ", out$model, "mds with", out$transf, "transformation.", "\n\n")
   }
   cat("Dimensions:", ncol(out$rowcoord), sep=" ", "\n")
   cat("Number of individuals:", nrow(out$rowcoord),sep=" ", "\n")
-  cat("Number of itrems:", nrow(out$colcoord), sep=" ", "\n\n")
+  cat("Number of items:", nrow(out$colcoord), sep=" ", "\n\n")
   
   cat("Augmented dissimilarity matrix measures:", "\n")
   print(out$resumeaug)

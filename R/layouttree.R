@@ -15,9 +15,18 @@
 layouttree <- function(Tree){
   
   tsynth <- Tree$tsynth
-  
+
+  if (is(tsynth$parents,"logical")){ #tree with only the root node
+    Tree$genealogy <- data.frame(father=0,leftchild=0,rightchild=0)
+    Tree$idgenealogy <- data.frame(father=0,leftchild=0,rightchild=0)
+    Tree$idparents <- 0
+    Tree$node$xcoord[[1]] <- 0.5
+    Tree$node$ycoord[[1]] <- -0.5
+    return(Tree)
+  }
+
   #tree, output of ranktree
-  
+
   idisleaf <- tsynth$children$measures$idt  #id of terminal nodes
   numisleaf <- tsynth$children$measures$nn  #node number of terminal nodes
   idtnode <- tsynth$parents$measures$idp  #id of parent nodes

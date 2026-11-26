@@ -11,7 +11,10 @@
 #' @param \dots arguments passed bypassing \code{mdscontrol}
 #' 
 #' 
-#' @details The MDS engine is smacofsym from \code{smacof}.In a future release other mds algorithms will be implemented. 
+#' @details The MDS engine is \code{smacofSym} from \code{smacof} (default) or
+#' \code{\link{mdscale}} from this package, which minimises the criteria of the
+#' MATLAB function \code{mdscale} (choose it with \code{engine = "mdscale"} in
+#' \code{\link{mdscontrol}}).
 #' The output consists in a object of the class "kunfolding". It contains:
 #' \tabular{llll}{
 #' rawstress \tab \tab \tab raw stress\cr
@@ -42,7 +45,9 @@
 #' n_c \tab \tab \tab number of items \cr
 #' tots \tab \tab \tab total \cr
 #' model \tab \tab \tab mds model \cr
-#' transf \tab \tab \tab transformation used
+#' transf \tab \tab \tab transformation used\cr
+#' engine \tab \tab \tab MDS engine ("smacof" or "mdscale")\cr
+#' criterion \tab \tab \tab criterion minimised by \code{mdscale} (NULL with smacof)
 #'} 
 #'  
 #' @return An object of the class kunfolding. See details for detailed information.
@@ -71,8 +76,8 @@
 
 kunfolding=function(X,p=2,control=mdscontrol(...),...){
   
-  cat("Kemeny equivalent augmented unfolding", "\n")
-  
+  if (isTRUE(control$printscr)) cat("Kemeny equivalent augmented unfolding", "\n") #message only if the summary is displayed
+
   #Kemeny-equivalent augmented unfolding
   
   Delta <- augmatrix(X) #build Delta matrix using Kemeny-equivalent dissimilarity
@@ -101,6 +106,12 @@ kunfolding=function(X,p=2,control=mdscontrol(...),...){
   init <- match.arg(init, c("torgerson", "random","user"), several.ok = FALSE)
   transf <- match.arg(transf, c("primary", "secondary","tertiary","spline","ratio","interval","none"), several.ok = FALSE)
   
+  engine <- control$engine #MDS engine: "smacof" or "mdscale"
+  if (is.null(engine)) engine <- "smacof" #control lists not made by mdscontrol
+  engine <- match.arg(engine, c("smacof", "mdscale"), several.ok = FALSE)
+  criterion <- NULL #criterion of mdscale (NULL with smacof)
+
+  if (engine == "smacof") {
   #smacof, minimizing normalized raw stress
    control$engine <- "smacof"
    if (transf=="none" || transf=="ratio"){
@@ -121,11 +132,16 @@ kunfolding=function(X,p=2,control=mdscontrol(...),...){
       stype="mspline"
       sties <- "primary"
     }
-    if(transf=="primary" || transf=="secondary"){
-      sties=control$transf
+    if(transf=="primary" || transf=="secondary" || transf=="tertiary"){
+      sties=transf #approach to ties passed to smacofSym (tertiary too)
+      stype <- "ordinal" #the transformation wins over model = "metric"
       model <- "ordinal"
     }
     sinit <- init
+    if(init=="user"){ #user starting configuration
+      if (is.null(control$userinit)) stop("init = \"user\" requires a starting configuration: give it with userinit in mdscontrol().")
+      sinit <- control$userinit
+    }
     if(init=="random"){
       sinit <- matrix(runif(tots*p,min=-2,max=2),nrow=tots,ncol=p)
       
@@ -145,14 +161,16 @@ kunfolding=function(X,p=2,control=mdscontrol(...),...){
       
     } #end if random
     
+    if (printscr) { #messages only if the summary is displayed
     if(transf=="primary" || transf=="secondary" || transf=="tertiary"){
-      
+
       cat("smacof engine minimizing raw stress: ", model, "mds with", transf, "approach to  ties transformation", "\n")
-      
+
     } else {
-      
+
       cat("smacof engine minimizing raw stress: ", model, "mds with", transf, "transformation", "\n")
-      
+
+    }
     }
     
     
@@ -160,11 +178,42 @@ kunfolding=function(X,p=2,control=mdscontrol(...),...){
                    itmax=itermax, eps=minstress, weightmat=w,
                    spline.degree=spline.degree, spline.intKnots=spline.intKnots,
                    verbose = FALSE, relax = relax, modulus = modulus)
-    
-  
-  
+
+  } else {
+  #mdscale engine (criteria of the MATLAB function mdscale)
+    criterion <- control$criterion #criterion chosen by the user, if any
+    if (transf == "tertiary") #not available in mdscale
+      stop("The tertiary approach to ties is not available with engine = \"mdscale\": use transf = \"primary\" or \"secondary\", or engine = \"smacof\".")
+    if (is.null(criterion)) { #otherwise implied by model and transformation
+      if (transf == "ratio" || transf == "none") {
+        criterion <- "metricsstress" #metric: squared stress normalized by the dissimilarities
+      } else if (transf == "primary" || transf == "secondary") {
+        criterion <- "sstress" #non-metric: squared stress, the default of mdscale (the transformation wins over model, as with smacof)
+      } else {
+        stop("With engine = \"mdscale\" use transf = \"primary\" or \"secondary\" (ordinal), or transf = \"ratio\" or \"none\" (metric), or choose the criterion in mdscontrol().")
+      }
+    }
+    mties <- if (transf == "secondary") "secondary" else "primary" #approach to ties (non-metric criteria)
+    if (init == "torgerson") { #classical scaling start
+      mstart <- "cmdscale"
+    } else if (init == "random") { #random start
+      mstart <- "random"
+    } else { #user start
+      if (is.null(control$userinit)) stop("init = \"user\" requires a starting configuration: give it with userinit in mdscontrol().")
+      mstart <- control$userinit
+    }
+    mrep <- if (is.null(nrep)) 1 else nrep #replicates
+    if (printscr) cat("mdscale engine minimizing", criterion, "\n") #message only if the summary is displayed
+    mds_sol <- mdscale(Delta$Delta, p = p, criterion = criterion, weights = w,
+                       start = mstart, replicates = mrep, ties = mties,
+                       control = mdscalecontrol(maxiter = itermax, tolfun = minstress, tolx = minstress))
+  }
+
   #get necessary info
-  if(is(mds_sol$dhat,"dist")){
+  if (engine == "mdscale") {
+    dhat <- mds_sol$disparities #disparities (the dissimilarities for metric criteria)
+    dimnames(dhat) <- NULL
+  } else if(is(mds_sol$dhat,"dist")){
     dhat <- as.matrix(mds_sol$dhat) #dhat
   } else {
     dhat <- vec2square(c(mds_sol$dhat))
@@ -253,6 +302,9 @@ kunfolding=function(X,p=2,control=mdscontrol(...),...){
   AV_Tau_X <- AV_pearson
   #dij=fitd_unf
   x <- as.matrix(X)
+  #judges who tie all the items: Pearson, Spearman and Kendall correlations are not
+  #defined for them (their ranking has zero variance)
+  alltie <- apply(x, 1, function(r) length(unique(r)) == 1)
   for (j in 1:n_ind){
     XX <- t(X[j,])
     DD <- t(dij[j,])
@@ -268,18 +320,31 @@ kunfolding=function(X,p=2,control=mdscontrol(...),...){
     #    print(dim(t(X[j,])))
     #    print(class(t(dij[j,])))
     #    print(dim(t(dij[j,])))
+    if (alltie[j]){ #correlations not defined: NA (no call to cor, which would warn)
+      AV_pearson[j,1] <- AV_Spearman[j,1] <- AV_Kendall[j,1] <- NA
+    } else {
     AV_pearson[j,1] <- cor(as.matrix(x[j,]),as.matrix(dij[j,])) #averaged Pearson correlation
     AV_Spearman[j,1] <- cor(as.matrix(x[j,]),as.matrix(dij[j,]),method='spearman',use="pairwise") #averaged Spearman correlation
     AV_Kendall[j,1] <- cor(as.matrix(x[j,]),as.matrix(dij[j,]),method='kendall',use="pairwise") #averaged Kendall tau correlation
-    AV_Tau_X[j,1] <- tau_x(t(x[j,]),t(dij[j,])) #averaged Tau_X correlation
+    }
+    AV_Tau_X[j,1] <- tau_x(t(x[j,]),t(dij[j,])) #averaged Tau_X correlation (defined also with all ties)
   }
+  #the averaged correlations are computed on the judges for which they are defined
+  if (any(alltie)){
+    warning(sum(alltie), " judge(s) tie all the items: they are excluded from the averaged ",
+            "Pearson, Spearman and Kendall correlations (they are kept in the solution ",
+            "and in the averaged Tau_X).", call. = FALSE)
+  }
+  avpearson <- mean(AV_pearson, na.rm = TRUE)   #averaged Pearson correlation
+  avspearman <- mean(AV_Spearman, na.rm = TRUE) #averaged Spearman correlation
+  avkendall <- mean(AV_Kendall, na.rm = TRUE)   #averaged Kendall correlation
   #
   ncrecov <- c("Av recovered preferences","AV Pearson correlation","AV Spearman correlation",
                "AV Kendall correlation","AV Tau_X correlation")
-  
-  
-  resume_recov = data.frame(rbind(mean(AV_recov_pref),mean(AV_pearson),mean(AV_Spearman)
-                                  ,mean(AV_Kendall),mean(AV_Tau_X)))
+
+
+  resume_recov = data.frame(rbind(mean(AV_recov_pref),avpearson,avspearman
+                                  ,avkendall,mean(AV_Tau_X)))
   row.names(resume_recov)=ncrecov
   colnames(resume_recov)="Recovery Measures"
   
@@ -304,9 +369,9 @@ kunfolding=function(X,p=2,control=mdscontrol(...),...){
        kendallfit = fitKendall, #Kendall tau_b between transformed and fitted proximities
        tauxfit = fitTauX, #Tau_X between transformed and fitted proximities
        avgrecov=mean(AV_recov_pref), #Averaged recovery measure between raw preference data and fitted proximities
-       avgedpearson=mean(AV_pearson), #Averaged Pearson correlation between raw preference data and fitted proximities
-       avgspearman=mean(AV_pearson), #Averaged Spearman rho between raw preference data and fitted proximities
-       avgkendall=mean(AV_Kendall), #Averaged Kendall taub between raw preference data and fitted proximities
+       avgedpearson=avpearson, #Averaged Pearson correlation between raw preference data and fitted proximities
+       avgspearman=avspearman, #Averaged Spearman rho between raw preference data and fitted proximities
+       avgkendall=avkendall, #Averaged Kendall taub between raw preference data and fitted proximities
        avgtaux=mean(AV_Tau_X), #Averaged Tau_X between raw preference data and fitted proximities
        resume=resume_unf, #Resume meausures
        resumerec=resume_recov, #Resume of recovery measures
@@ -321,7 +386,9 @@ kunfolding=function(X,p=2,control=mdscontrol(...),...){
        n_c=n_col, #number of items
        tots=tots, # total objects
        model=model,
-       transf=transf
+       transf=transf,
+       engine=engine, #MDS engine
+       criterion=criterion #criterion of mdscale (NULL with smacof)
   )
 
   

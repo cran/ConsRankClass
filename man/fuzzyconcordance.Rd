@@ -4,7 +4,7 @@
 \alias{fuzzyconcordance}
 \title{Normalized Degree of Concordance (NDC) and Adjusted Concordance Index (ACI)}
 \usage{
-fuzzyconcordance(P, Q, nperms = 1000)
+fuzzyconcordance(P, Q, nperms = NULL)
 }
 \arguments{
 \item{P}{A fuzzy partition. It has to be a matrix with n rows and k columns. 
@@ -13,7 +13,9 @@ Each column is expression of the degree of membership of the i-th row over the k
 \item{Q}{A fuzzy partition. It has to be a matrix with n rows and h columns. 
 Each column is expression of the degree of membership of the i-th row over the h partitions (see details).}
 
-\item{nperms}{number of permutations necessary to compute ACI. Default: 1000}
+\item{nperms}{\code{NULL} (default): the expected NDC under random permutations, needed by ACI,
+is computed exactly. A number: it is estimated with \code{nperms} random permutations,
+as in versions <= 1.1.0 (slower, kept for reproducibility).}
 }
 \value{
 A list containing:
@@ -32,6 +34,13 @@ either 0 or 1, and the sum of the i-th row must be 1. In other words, either P o
 expressed in terms of dummy coding. If both partitions are crisp, then NDC is equal to Rand Index 
 and ACI is equal to Adjusted Rand Index.
 This function can be used to externally validate the output of any fuzzy clustering method
+
+ACI = (NDC - E[NDC]) / (1 - E[NDC]), where E[NDC] is the expected NDC when the rows of Q
+are randomly permuted. Under a random permutation each pair of units of P is matched with
+a pair of units of Q drawn uniformly, so E[NDC] = 1 - mean |e_P(p) - e_Q(q)| over all
+couples of pairs (p, q). This mean is computed exactly in O(N log N), N = n(n-1)/2, by
+sorting the two sets of pairwise concordances: it is the limit of the permutation
+estimate when \code{nperms} goes to infinity.
 }
 \examples{
 #two random fuzzy partitions
